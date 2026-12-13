@@ -2,17 +2,16 @@
 .env
 
 # 記録のデータ（個人のデータなのでGitHubに上げない）
-data/*
-!data/.gitkeep
+data/
 *.db
 *.db-wal
 *.db-shm
 
 # Python
-__pycache__/
-*.pyc
 .venv/
 venv/
+__pycache__/
+*.pyc
 .ipynb_checkpoints/
 
 # Mac

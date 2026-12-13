@@ -1,13 +1,28 @@
-# 3人で同じ環境にするためのライブラリの一覧
-# 動作確認できたら `pip freeze` でバージョンを確認して、== でバージョンを固定する
-pynput
-pyobjc-framework-Cocoa
-supabase
-python-dotenv
-pandas
-numpy
-fastapi
-uvicorn
-rumps
-pywebview
-jupyter
+# 3人で同じ環境にするためのライブラリの一覧（Python 3.12）
+# 新しいライブラリを足すときは、バージョンつきで書いて、2人に知らせる
+
+# 記録（キーとマウス、アプリの切り替え、スリープの検出）
+pynput==1.8.2
+pyobjc-core==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-Quartz==13.1
+pyobjc-framework-ApplicationServices==13.1
+
+# Supabaseへの送信、設定の読み込み
+supabase==2.34.1
+python-dotenv==1.2.4
+
+# 特徴とスコアの計算
+pandas==3.1.2
+numpy==2.5.5
+
+# API
+fastapi==0.168.0
+uvicorn==0.56.0
+
+# メニューバーとパネル
+rumps==0.4.0
+pywebview==6.2.1
+
+# 検証の分析
+jupyter==1.1.1
