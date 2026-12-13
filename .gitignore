@@ -1,0 +1,19 @@
+# 秘密の情報（Supabaseの鍵など）
+.env
+
+# 記録のデータ（個人のデータなのでGitHubに上げない）
+data/*
+!data/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Mac
+.DS_Store
