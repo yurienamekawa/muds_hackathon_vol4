@@ -1,0 +1,13 @@
+# 3人で同じ環境にするためのライブラリの一覧
+# 動作確認できたら `pip freeze` でバージョンを確認して、== でバージョンを固定する
+pynput
+pyobjc-framework-Cocoa
+supabase
+python-dotenv
+pandas
+numpy
+fastapi
+uvicorn
+rumps
+pywebview
+jupyter
