@@ -23,9 +23,9 @@ def _row(minute_ms, delete_rate, pending=0):
     """delete_rate だけ変えて、ほかの指標は決まった値にした features_1min の1行。"""
     return {
         "user_id": "test", "minute_ms": minute_ms, "active_ms": 15 * MIN_MS, "n_keys": 200,
-        "delete_rate": delete_rate, "iki_mean_ms": 150.0, "iki_iqr_ms": 80.0,
+        "delete_rate": delete_rate, "iki_median_ms": 150.0, "iki_iqr_ms": 80.0,
         "hold_median_ms": 90.0, "long_pause_count": 0, "app_switch_count": 2,
-        "pending": pending,
+        "pending": pending, "iki_mean_ms": 160.0, "continuous_min": 30,
     }
 
 
@@ -65,7 +65,7 @@ class BaselineTest(unittest.TestCase):
         b = update_baseline("test", db_path=self.path)
         self.assertIsNotNone(b)
         self.assertEqual(set(b), {
-            "delete_rate", "iki_mean_ms", "iki_iqr_ms",
+            "delete_rate", "iki_median_ms", "iki_iqr_ms",
             "hold_median_ms", "long_pause_count", "app_switch_count",
         })
         # delete_rate：0, 0.1, 0.2, 0.3, 0.4 が40個ずつ ＋ 0.2 → 中央値 0.2
@@ -74,8 +74,8 @@ class BaselineTest(unittest.TestCase):
         self.assertAlmostEqual(b["delete_rate"]["mad"], 0.1)
         self.assertEqual(b["delete_rate"]["n_minutes"], 201)
         # ずっと同じ値の指標は、MAD が 0
-        self.assertEqual(b["iki_mean_ms"]["median"], 150.0)
-        self.assertEqual(b["iki_mean_ms"]["mad"], 0.0)
+        self.assertEqual(b["iki_median_ms"]["median"], 150.0)
+        self.assertEqual(b["iki_median_ms"]["mad"], 0.0)
         # 保存したものを読んでも同じ
         self.assertEqual(get_baseline("test", db_path=self.path), b)
 

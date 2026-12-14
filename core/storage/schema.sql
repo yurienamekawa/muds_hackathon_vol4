@@ -171,13 +171,16 @@ CREATE TABLE IF NOT EXISTS features_1min (
   minute_ms         INTEGER NOT NULL,          -- 窓の終わり（1分の区切り）
   active_ms         INTEGER NOT NULL,          -- 窓のうち gaps を除いた長さ
   n_keys            INTEGER NOT NULL,          -- 窓の中の打鍵数
-  delete_rate       REAL,                      -- backspace ÷ 全打鍵（論文と同じく Mac の delete キーだけ）
-  iki_mean_ms       REAL,                      -- キー間隔の平均（5秒より長い間隔は除く）
+  delete_rate       REAL,                      -- (backspace + delete) ÷ 全打鍵
+  iki_median_ms     REAL,                      -- キー間隔の中央値
   iki_iqr_ms        REAL,                      -- キー間隔の四分位範囲（75% − 25%）
   hold_median_ms    REAL,                      -- 押している時間の中央値
-  long_pause_count  INTEGER NOT NULL,          -- 5秒より長いキー間隔の回数
+  long_pause_count  INTEGER NOT NULL,          -- 5秒以上のキー間隔の回数
   app_switch_count  INTEGER NOT NULL,          -- アプリの切り替えの回数
   pending           INTEGER NOT NULL CHECK (pending IN (0, 1)),  -- 1 = 打鍵が少なく判定保留
+  -- ここから下は検証・発表の分析用（論文 de Jong 2020 と同じ条件）。アプリのスコアには使わない
+  iki_mean_ms       REAL,                      -- キー間隔の平均（5秒より長い間隔は除く）
+  continuous_min    INTEGER NOT NULL,          -- この分まで何分続けて打っているか（45以上が論文の条件）
   UNIQUE (user_id, minute_ms)
 );
 CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);
@@ -190,7 +193,7 @@ CREATE TABLE IF NOT EXISTS baseline (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id     TEXT    NOT NULL,
   metric      TEXT    NOT NULL CHECK (metric IN (
-                'delete_rate', 'iki_mean_ms', 'iki_iqr_ms', 'hold_median_ms',
+                'delete_rate', 'iki_median_ms', 'iki_iqr_ms', 'hold_median_ms',
                 'long_pause_count', 'app_switch_count'
               )),
   median      REAL    NOT NULL,                -- 中央値

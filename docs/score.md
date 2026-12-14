@@ -11,31 +11,47 @@
 | minute_ms | 窓の終わり（1分の区切り、UTCミリ秒） | ms |
 | active_ms | 窓のうち gaps を除いた長さ | ms |
 | n_keys | 窓の中の打鍵数（gaps の中は数えない） | 回 |
-| delete_rate | backspace（Mac の delete キー）÷ 全打鍵。fn+delete は数えない | 0〜1 |
-| iki_mean_ms | キー間隔（となりのキーの押した時刻の差）の平均 | ms |
+| delete_rate | (backspace + delete) ÷ 全打鍵 | 0〜1 |
+| iki_median_ms | キー間隔（となりのキーの押した時刻の差）の中央値 | ms |
 | iki_iqr_ms | キー間隔の四分位範囲（75パーセンタイル − 25パーセンタイル） | ms |
 | hold_median_ms | 押している時間（up_ms − down_ms）の中央値 | ms |
-| long_pause_count | 5秒より長いキー間隔の回数 | 回 |
+| long_pause_count | 5秒以上のキー間隔の回数 | 回 |
 | app_switch_count | アプリの切り替えの回数（gaps の中は数えない） | 回 |
 | pending | 1 = 打鍵が100未満で判定保留 | 0/1 |
+| iki_mean_ms | 【検証用】キー間隔の平均（5秒より長い間隔は除く。論文と同じ） | ms |
+| continuous_min | 【検証用】この分まで何分続けて打っているか | 分 |
 
 ルール
-- 5秒より長いキー間隔は、キー間隔の平均・四分位範囲から外し、long_pause_count に数える（ちょうど5秒は外さない）
+- 5秒以上のキー間隔は、キー間隔の中央値・四分位範囲から外し、long_pause_count に数える
 - gaps（sleep, paused, app_off）の中のキーとアプリ切り替えは数えない。gaps をまたぐキー間隔は使わない
 - 窓がまるごと gaps の中の分は行を作らない
 - 打鍵が0の窓では、delete_rate などは空（NULL）
+- continuous_min：1分 [区切り − 1分, 区切り) に打鍵が1回以上あり gaps と重ならなければ「続いている」として1増やし、途切れたら0に戻す（最大120分さかのぼって数える）
 - 15分・5秒・100打鍵は `core/config.py` の FEATURE_WINDOW_MIN、LONG_PAUSE_MS、MIN_KEYS_PER_WINDOW
 
-### 論文（de Jong et al., PLOS ONE 2020）との対応
+### アプリ用と検証用の使い分け
 
-| 項目 | 論文 | features_1min |
+1つの表（features_1min）で両方に使う。
+
+| | アプリ（メニューバーのスコア） | 検証・発表の分析 |
 |---|---|---|
-| 窓 | 1分ごとに直近15分 | 同じ |
-| 5秒の境目 | 5秒より長い間隔を除く | 同じ |
-| キー間隔 | 平均 | 同じ（iki_mean_ms） |
-| 消すキー | Backspace だけ | 同じ（Mac の delete キー = backspace。fn+delete は数えない） |
-| データを使う条件 | 45分以上続けて打っていた時間だけを分析に使う | 窓ごとに、打鍵100未満なら判定保留（pending）。45分の条件は検証のときに絞る |
-| 論文にない指標 | なし | iki_iqr_ms、hold_median_ms、long_pause_count、app_switch_count（根拠は「疲労スコアの根拠」の Doc） |
+| 目的 | 今の状態をすぐ出す | 「先行研究と同じ条件で、自分たちのデータでも同じ傾向が出た」と言う |
+| 使う行 | 全部（pending = 1 は判定保留） | `continuous_min >= 45` の行だけ（論文の「45分以上続けて打っていた時間だけ」） |
+| キー間隔 | iki_median_ms（中央値、5秒以上を除く） | iki_mean_ms（平均、5秒より長いのを除く） |
+| デリート率 | delete_rate | delete_rate |
+
+論文（de Jong et al., PLOS ONE 2020）との対応
+
+| 項目 | 論文 | アプリ用 | 検証用 |
+|---|---|---|---|
+| 窓 | 1分ごとに直近15分 | 同じ | 同じ |
+| 5秒の境目 | 5秒より長い間隔を除く | 5秒以上を除く | 同じ |
+| キー間隔 | 平均 | 中央値（たまたまの外れ値に引っ張られにくい） | 同じ（平均） |
+| 消すキー | Backspace | backspace + delete（Mac の delete = 論文の Backspace。fn+delete も直す動作なので入れる） | アプリ用と同じ |
+| データを使う条件 | 45分以上続けて打っていた時間だけ | 15分で100打鍵未満なら判定保留 | 同じ（continuous_min >= 45） |
+| 論文にない指標 | なし | iki_iqr_ms、hold_median_ms、long_pause_count、app_switch_count（根拠は「疲労スコアの根拠」の Doc） | 使わない |
+
+100打鍵の基準は、3人のデータで値がブレすぎるようなら config.py の MIN_KEYS_PER_WINDOW を変える。
 
 ## 普段の基準（baseline、Issue #9）
 

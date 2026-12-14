@@ -1,15 +1,19 @@
 """1分ごとの特徴の計算（Issue #8）。
 
 1分ごとに「直近15分の窓」を見て、次の6つの指標を計算する。列の意味は docs/score.md。
-  delete_rate       デリート率（backspace ÷ 全打鍵）                     ← de Jong 2020 と同じ
-  iki_mean_ms       キー間隔の平均                                       ← de Jong 2020 と同じ
-  iki_iqr_ms        キー間隔のばらつき（四分位範囲）                     ← 論文にない追加の指標
-  hold_median_ms    キーを押している時間の中央値                         ← 論文にない追加の指標
-  long_pause_count  長い停止（5秒より長いキー間隔）の回数                ← 論文にない追加の指標
-  app_switch_count  アプリ切り替えの回数                                 ← 論文にない追加の指標
+  delete_rate       デリート率（backspace＋delete ÷ 全打鍵）
+  iki_median_ms     キー間隔の中央値
+  iki_iqr_ms        キー間隔のばらつき（四分位範囲）
+  hold_median_ms    キーを押している時間の中央値
+  long_pause_count  長い停止（5秒以上のキー間隔）の回数
+  app_switch_count  アプリ切り替えの回数
+
+検証・発表の分析用に、論文（de Jong 2020）と同じ条件の列も一緒に作る（アプリのスコアには使わない）。
+  iki_mean_ms       キー間隔の平均（5秒より長い間隔は除く）
+  continuous_min    この分まで何分続けて打っているか（continuous_min >= 45 の行が論文と同じ条件）
 
 ルール
-  ・5秒より長いキー間隔は、キー間隔の計算から外す（長い停止として数える）← de Jong 2020 と同じ
+  ・5秒以上のキー間隔は、キー間隔の計算から外す（長い停止として数える）
   ・gaps の時間（スリープ、一時停止、アプリ停止）は窓から外す
       → gaps の中のキーとアプリ切り替えは数えない
       → gaps をまたぐキー間隔は、キー間隔にも長い停止にも入れない
@@ -43,9 +47,13 @@ MIN_MS = 60_000
 # features_1min の列（この順で DataFrame を作り、この順で保存する）
 COLUMNS = [
     "user_id", "minute_ms", "active_ms", "n_keys",
-    "delete_rate", "iki_mean_ms", "iki_iqr_ms", "hold_median_ms",
+    "delete_rate", "iki_median_ms", "iki_iqr_ms", "hold_median_ms",
     "long_pause_count", "app_switch_count", "pending",
+    "iki_mean_ms", "continuous_min",
 ]
+
+# continuous_min を数えるときに、さかのぼって見る長さ（分）。45分の判定には十分な長さ
+CONTINUOUS_LOOKBACK_MIN = 120
 
 
 # ----------------------------------------------------------------------
@@ -111,17 +119,18 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
     row = {
         "n_keys": n,
         "delete_rate": np.nan,
-        "iki_mean_ms": np.nan,
+        "iki_median_ms": np.nan,
         "iki_iqr_ms": np.nan,
         "hold_median_ms": np.nan,
         "long_pause_count": 0,
         "app_switch_count": n_apps,
+        "iki_mean_ms": np.nan,
     }
     if n == 0:
         return row
 
-    # デリート率：論文と同じく backspace（Mac の delete キー）だけを数える。fn+delete（delete）は入れない
-    n_delete = (win_keys["key_detail"] == "backspace").sum()
+    # デリート率
+    n_delete = win_keys["key_detail"].isin(["backspace", "delete"]).sum()
     row["delete_rate"] = n_delete / n
 
     # 押している時間（up_ms が空の行は除く）
@@ -130,14 +139,37 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
         row["hold_median_ms"] = float(hold.median())
 
     # キー間隔：となり合うキーの down_ms の差
-    iki = np.diff(win_keys["down_ms"].to_numpy())[pair_ok]
-    row["long_pause_count"] = int((iki > config.LONG_PAUSE_MS).sum())
-    iki = iki[iki <= config.LONG_PAUSE_MS]         # 5秒より長いものは外す（ちょうど5秒は残す）
+    iki_all = np.diff(win_keys["down_ms"].to_numpy())[pair_ok]
+    iki = iki_all
+    row["long_pause_count"] = int((iki >= config.LONG_PAUSE_MS).sum())
+    iki = iki[iki < config.LONG_PAUSE_MS]          # 5秒以上は外す
     if len(iki) > 0:
-        row["iki_mean_ms"] = float(iki.mean())     # 論文と同じく平均
-        q25, q75 = np.percentile(iki, [25, 75])
+        q25, q50, q75 = np.percentile(iki, [25, 50, 75])
+        row["iki_median_ms"] = float(q50)
         row["iki_iqr_ms"] = float(q75 - q25)
+
+    # 検証用：論文と同じく「5秒より長い」間隔を除いた平均（ちょうど5秒は残る）
+    iki_paper = iki_all[iki_all <= config.LONG_PAUSE_MS]
+    if len(iki_paper) > 0:
+        row["iki_mean_ms"] = float(iki_paper.mean())
     return row
+
+
+def _continuous_minutes(minute_ends: np.ndarray, down: np.ndarray, gaps: pd.DataFrame) -> dict[int, int]:
+    """各分の区切りについて「その分まで何分続けて打っているか」を数える（検証用）。
+
+    1分 [区切り − 1分, 区切り) の中に打鍵が1回以上あり、gaps と重なっていなければ「続いている」とし、
+    続いていれば1増やし、途切れたら0に戻す。
+    """
+    out, streak = {}, 0
+    for m in minute_ends:
+        m = int(m)
+        i, j = np.searchsorted(down, [m - MIN_MS, m], side="left")
+        typed = j > i
+        stopped = _gap_overlap_ms(m - MIN_MS, m, gaps) > 0
+        streak = streak + 1 if typed and not stopped else 0
+        out[m] = streak
+    return out
 
 
 # ----------------------------------------------------------------------
@@ -157,7 +189,8 @@ def compute_features(
 
     conn = sqlite3.connect(db_path or config.DB_PATH)
     try:
-        keys, apps, gaps = _load(conn, user_id, first - window_ms, end_ms)
+        lookback_ms = max(window_ms, CONTINUOUS_LOOKBACK_MIN * MIN_MS)
+        keys, apps, gaps = _load(conn, user_id, first - lookback_ms, end_ms)
     finally:
         conn.close()
 
@@ -169,6 +202,9 @@ def compute_features(
     # となり合うキーの間隔が gaps をまたいでいるか（全体で1回だけ調べる）
     down = keys["down_ms"].to_numpy()
     pair_ok_all = ~_crosses_gaps(down[:-1], down[1:], gaps)
+
+    # 何分続けて打っているか（start_ms より前の分もさかのぼって数える）
+    continuous = _continuous_minutes(np.arange(first - lookback_ms + MIN_MS, end_ms + 1, MIN_MS), down, gaps)
 
     rows = []
     for m in minutes:
@@ -187,6 +223,7 @@ def compute_features(
         row = {"user_id": user_id, "minute_ms": int(m), "active_ms": int(active_ms)}
         row.update(_one_window(win_keys, int(b - a), pair_ok))
         row["pending"] = int(row["n_keys"] < config.MIN_KEYS_PER_WINDOW)
+        row["continuous_min"] = continuous[int(m)]
         rows.append(row)
 
     return pd.DataFrame(rows, columns=COLUMNS)

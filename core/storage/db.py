@@ -98,13 +98,13 @@ class Database:
             )
 
     def _drop_old_feature_tables(self) -> None:
-        """features_1min が古い形（iki_median_ms の列がある）なら、features_1min と baseline を消して作り直す。
+        """features_1min が古い形（continuous_min の列がない）なら、features_1min と baseline を消して作り直す。
 
         どちらも記録から計算で作るテーブルなので、消しても python -m core.analysis.features で作り直せる。
         記録そのもの（key_presses など）には触らない。
         """
         cols = [r[1] for r in self._conn.execute("PRAGMA table_info(features_1min)")]
-        if "iki_median_ms" in cols:
+        if cols and "continuous_min" not in cols:
             self._conn.execute("DROP TABLE IF EXISTS features_1min")
             self._conn.execute("DROP TABLE IF EXISTS baseline")
 

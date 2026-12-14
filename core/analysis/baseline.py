@@ -40,7 +40,7 @@ DAY_MS = 24 * 60 * 60 * 1000
 
 # 基準を作る指標（features_1min の列の名前）
 METRICS = [
-    "delete_rate", "iki_mean_ms", "iki_iqr_ms",
+    "delete_rate", "iki_median_ms", "iki_iqr_ms",
     "hold_median_ms", "long_pause_count", "app_switch_count",
 ]
 
