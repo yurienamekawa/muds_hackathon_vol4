@@ -80,6 +80,13 @@ export async function trySuggestion(id) {
   return request("POST", "/suggestion/try", { id });
 }
 
+// 自己申告（#5）：fatigue は 0〜100 の整数（頭の疲れ）
+export async function postSelfReport({ promptMs, fatigue, answerMs }) {
+  return request("POST", "/self-report", {
+    prompt_ms: promptMs, response: "answered", fatigue, answer_ms: answerMs,
+  });
+}
+
 export async function pauseRecording() {
   return request("POST", "/recording/pause");
 }
@@ -101,6 +108,10 @@ function mock(method, path, body) {
   if (base === "/recording/pause") { mockRecording = false; return Promise.resolve({ ok: true, recording: false }); }
   if (base === "/recording/resume") { mockRecording = true; return Promise.resolve({ ok: true, recording: true }); }
   if (base === "/suggestion/try") return Promise.resolve({ ok: true, id: body.id });
+  if (base === "/self-report") {
+    console.log("[mock] 自己申告", body);
+    return Promise.resolve({ ok: true, id: 1 });
+  }
 
   const ready = MOCK_STATE !== "learning";
   const pending = MOCK_STATE === "pending";

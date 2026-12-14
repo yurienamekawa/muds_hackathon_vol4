@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>今の疲れ</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="self-report-page">
+  <!-- 自己申告（#5）。?prompt_ms=聞いた時刻 をつけて開く。仮のデータで試すときは ?mock=1 -->
+  <main class="self-report">
+    <section id="fatigue-bar" class="fatigue-bar"></section>
+  </main>
+  <script type="module">
+    import { postSelfReport } from "./js/api.js";
+    import { renderFatigueBar } from "./js/components/FatigueBar.js";
+
+    const params = new URLSearchParams(location.search);
+    const promptMs = Number(params.get("prompt_ms")) || Date.now();
+    renderFatigueBar(document.getElementById("fatigue-bar"), (fatigue) =>
+      postSelfReport({ promptMs, fatigue, answerMs: Date.now() })
+    );
+  </script>
+</body>
+</html>

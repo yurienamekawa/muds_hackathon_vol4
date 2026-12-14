@@ -26,6 +26,8 @@ panel/web/
     SuggestionCard.js   提案と「やってみる」
     RulerView.js        ものさしの画面
     StatusMessage.js    本体なし・一時停止・普段を覚えている・判定保留の案内
+    FatigueBar.js       自己申告のバー（#5）：0〜100、目盛り・数字なし、つまみは0から、動かすまで「答える」を押せない
+  self-report.html      自己申告だけの画面（?prompt_ms=聞いた時刻。試すときは ?mock=1）
 ```
 
 ## 決まり
