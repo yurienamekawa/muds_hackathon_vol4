@@ -112,6 +112,20 @@ class ServiceTest(unittest.TestCase):
         self.assertAlmostEqual(d["low"], 0.06)
         self.assertIsNone(m["metrics"][2]["z"])   # 基準がない指標は z なし
 
+    # --- 提案 --------------------------------------------------------
+    def test_suggestion_and_try(self):
+        latest = {"minute_ms": T0, "score": 7.0, "level": "tired", "pending": False, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid: latest):
+            res = self.svc.suggestion()
+        self.assertJson(res)
+        self.assertEqual(res["suggestion"]["kind"], "tidy")
+        sid = res["suggestion"]["id"]
+        self.assertEqual(self.svc.try_suggestion({"id": sid}), {"ok": True, "id": sid})
+        with self.assertRaises(ApiError):
+            self.svc.try_suggestion({"id": sid + 100})
+        with self.assertRaises(ApiError):
+            self.svc.try_suggestion({})
+
     # --- 自己申告 ------------------------------------------------------
     def test_self_report(self):
         r = self.svc.self_report({"prompt_ms": T0, "response": "answered", "level": 7, "answer_ms": T0 + 5000})

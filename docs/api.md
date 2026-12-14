@@ -81,14 +81,20 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の4段
 ```json
 {
   "level": "tired",
-  "suggestion": { "id": 12, "kind": "tidy", "title": "片付ける", "detail": "メールの返信、ファイルの整理など" }
+  "suggestion": {
+    "id": 12, "kind": "tidy", "level": "tired", "shown_ms": 1765608000000, "tried": false,
+    "title": "片付ける作業", "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
+    "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"]
+  }
 }
 ```
-- `kind`：`think`／`hands_on`／`tidy`／`rest`
+- `kind`：`think`（考える）／`hands_on`（手を動かす）／`tidy`（片付ける）／`rest`（休む）。言葉と例は core/config.py の SUGGEST_TEXT
+- 一度出した提案は10分は変えない（「休む」に変わるときだけすぐ変わる）。同じ提案のあいだは `id` も同じ
+- `tried`：「やってみる」をもう押したか
 - スコアが出ていないとき（判定保留、基準がまだない）は `"suggestion": null`
 
 ### 「やってみる」を押した　`POST /suggestion/try`
-送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true }`（#11 ができるまでは 501 `not_ready`）
+送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true, "id": 12 }`（id がないと 400、見つからないと 404）
 
 ## 5. 自己申告　`POST /self-report`
 通知で聞いて、答えた／反応がなかったときに送る（#5）。
@@ -127,8 +133,8 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `score.update_scores(user_id, now_ms)` | #10 | 1分ごとの計算（scores テーブルを更新） |
 | `score.get_latest_score(user_id) -> dict` | #10 | `/status`（キー：`minute_ms`、`score`、`level`、`reason`、`top_metric`、`pending`、`baseline_ready`） |
 | `score.get_scores(user_id, from_ms, to_ms) -> list[dict] \| DataFrame` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
-| `suggest.suggest(level) -> {"id"?, "kind", "title", "detail"}` | #11 | `/suggestion` |
-| `suggest.record_try(user_id, body)` | #11 | `/suggestion/try` |
+| `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
+| `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
 
 ## 未決のこと
 - スコアの幅（0〜9 か 0〜100 か）と4段階の区切り（#10 で決める）

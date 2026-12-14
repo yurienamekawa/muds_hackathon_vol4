@@ -70,3 +70,22 @@ SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "60"))   
 SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（50〜70分）
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
+
+# 提案（Issue #11）。チームで調整してよい
+SUGGEST_BY_LEVEL = {          # 疲れの段階 → 提案の種類
+    "calm": "think",               # 元気 → 考える
+    "slightly_tired": "hands_on",  # 少し疲れ → 手を動かす
+    "tired": "tidy",               # 疲れ → 片付ける
+    "exhausted": "rest",           # 限界 → 休む
+}
+SUGGEST_TEXT = {              # 画面に出す言葉と例
+    "think": {"title": "考える作業", "detail": "頭がすっきりしている今は、考える作業に向いています",
+              "examples": ["レポートの構成を考える", "考察を書く", "新しいことを調べる"]},
+    "hands_on": {"title": "手を動かす作業", "detail": "決まった手順で進められる作業がはかどる状態です",
+                 "examples": ["図やグラフを作る", "コードを書き写す・直す", "資料の見た目を整える"]},
+    "tidy": {"title": "片付ける作業", "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
+             "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"]},
+    "rest": {"title": "休む", "detail": "かなり疲れています。少し画面から離れましょう",
+             "examples": ["5分目を閉じる", "水を飲む", "少し歩く"]},
+}
+SUGGEST_HOLD_MIN = 10         # 一度出した提案は、この分数は変えない（「休む」に変わるときだけはすぐ変える）

@@ -181,3 +181,16 @@ CREATE TABLE IF NOT EXISTS features_1min (
   UNIQUE (user_id, minute_ms)
 );
 CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);
+
+
+-- suggestions：出した提案と「やってみる」を押したか（Issue #11）
+--   同じ提案を出しているあいだは行を増やさない（切り替わったときだけ1行）
+CREATE TABLE IF NOT EXISTS suggestions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT    NOT NULL,
+  shown_ms   INTEGER NOT NULL,                 -- 出し始めた時刻
+  level      TEXT    NOT NULL CHECK (level IN ('calm', 'slightly_tired', 'tired', 'exhausted')),
+  kind       TEXT    NOT NULL CHECK (kind IN ('think', 'hands_on', 'tidy', 'rest')),
+  tried_ms   INTEGER                           -- 「やってみる」を押した時刻。押していなければ空
+);
+CREATE INDEX IF NOT EXISTS suggestions_user_shown_idx ON suggestions (user_id, shown_ms);
