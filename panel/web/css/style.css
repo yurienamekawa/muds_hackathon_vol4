@@ -10,7 +10,8 @@
   --accent: #3b7ddd;
   --calm: #3a9d5d;
   --slightly_tired: #c9a227;
-  --tired: #e07b39;
+  --tired: #e0a239;
+  --very_tired: #e07b39;
   --exhausted: #d04545;
 }
 @media (prefers-color-scheme: dark) {
@@ -42,6 +43,7 @@ button { font: inherit; cursor: pointer; }
 .score-card[data-level="calm"] .score-card__level { color: var(--calm); }
 .score-card[data-level="slightly_tired"] .score-card__level { color: var(--slightly_tired); }
 .score-card[data-level="tired"] .score-card__level { color: var(--tired); }
+.score-card[data-level="very_tired"] .score-card__level { color: var(--very_tired); }
 .score-card[data-level="exhausted"] .score-card__level { color: var(--exhausted); }
 
 .reason-button__button { width: 100%; padding: 10px 14px; display: flex; justify-content: space-between; gap: 8px; color: var(--text); text-align: left; }

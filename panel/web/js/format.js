@@ -2,10 +2,10 @@
 
 // 疲れの段階（API の level）→ 画面の言葉。元気な順の5段階
 export const LEVEL_LABELS = {
-  fresh: "元気",
-  calm: "ふつう",
+  calm: "元気",
   slightly_tired: "少し疲れ",
   tired: "疲れ",
+  very_tired: "かなり疲れ",
   exhausted: "限界",
 };
 
@@ -40,7 +40,8 @@ export function metricName(metric) {
   return (METRIC_LABELS[metric] || { name: metric }).name;
 }
 
+// スコアは 0〜100。画面では整数で出す
 export function scoreText(score) {
   if (score == null) return "−";
-  return Number.isInteger(score) ? String(score) : score.toFixed(1);
+  return String(Math.round(score));
 }

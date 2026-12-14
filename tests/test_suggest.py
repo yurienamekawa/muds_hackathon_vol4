@@ -25,10 +25,10 @@ class SuggestTest(unittest.TestCase):
         return suggest(level, user_id="u", db_path=self.path, now=t)
 
     def test_mapping(self):
-        self.assertEqual(suggest("fresh")["kind"], "deep")
-        self.assertEqual(suggest("calm")["kind"], "think")
-        self.assertEqual(suggest("slightly_tired")["kind"], "hands_on")
-        self.assertEqual(suggest("tired")["kind"], "tidy")
+        self.assertEqual(suggest("calm")["kind"], "deep")
+        self.assertEqual(suggest("slightly_tired")["kind"], "think")
+        self.assertEqual(suggest("tired")["kind"], "hands_on")
+        self.assertEqual(suggest("very_tired")["kind"], "tidy")
         self.assertEqual(suggest("exhausted")["kind"], "rest")
         self.assertIsNone(suggest(None))
         card = suggest("tired")
@@ -47,7 +47,7 @@ class SuggestTest(unittest.TestCase):
     def test_hold_and_switch(self):
         a = self.s("calm", T0)
         self.assertEqual(self.s("calm", T0 + 30 * MIN)["id"], a["id"])        # 同じ提案なら行を増やさない
-        b = self.s("tired", T0 + 31 * MIN)                                     # 10分以上たって変わった
+        b = self.s("very_tired", T0 + 31 * MIN)                                # 10分以上たって変わった
         self.assertEqual(b["kind"], "tidy")
         self.assertNotEqual(b["id"], a["id"])
         held = self.s("calm", T0 + 33 * MIN)                                   # 出したばかりなので変えない

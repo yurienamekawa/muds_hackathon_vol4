@@ -218,3 +218,22 @@ CREATE TABLE IF NOT EXISTS baseline (
   UNIQUE (user_id, metric)
 );
 CREATE INDEX IF NOT EXISTS baseline_user_created_idx ON baseline (user_id, created_ms);
+
+
+-- scores：疲労スコア（Issue #10）。1分に1行。features_1min と baseline から計算で作るので、何度作り直してもよい
+--   計算は core/analysis/score.py、仕様は docs/score.md の「疲労スコア」
+--   判定保留の分は pending = 1 で、score などは空（NULL）。基準ができる前は行を作らない
+CREATE TABLE IF NOT EXISTS scores (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT    NOT NULL,
+  minute_ms   INTEGER NOT NULL,                -- features_1min の minute_ms と同じ
+  deviation   REAL,                            -- ズレの合計（重みつき。0 = 普段どおり）
+  score_raw   REAL,                            -- その分だけで出したスコア（0〜100）
+  score       REAL,                            -- 直近5分を平均したスコア（0〜100）。画面に出すのはこちら
+  level       TEXT,                            -- 段階の英語名（calm／slightly_tired／tired／very_tired／exhausted）
+  reason      TEXT,                            -- 理由の1行（例：普段より打ち間違いが多め）
+  top_metric  TEXT,                            -- 一番ズレた指標（普段どおりなら NULL）
+  pending     INTEGER NOT NULL CHECK (pending IN (0, 1)),  -- 1 = 判定保留
+  UNIQUE (user_id, minute_ms)
+);
+CREATE INDEX IF NOT EXISTS scores_user_minute_idx ON scores (user_id, minute_ms);

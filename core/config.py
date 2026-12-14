@@ -73,13 +73,13 @@ SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
 # 提案（Issue #11）。チームで調整してよい
-# 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる（メニューバーの記号もこの順）
+# 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる。段階の名前と区切りは #10 の SCORE_LEVELS
 # 段階の数を変えるときは、SUGGEST_BY_LEVEL に段階を、SUGGEST_TEXT に種類を足すだけでよい
-SUGGEST_BY_LEVEL = {          # 疲れの段階 → 提案の種類
-    "fresh": "deep",               # 元気 → 深く考える
-    "calm": "think",               # ふつう → 考える・まとめる
-    "slightly_tired": "hands_on",  # 少し疲れ → 手を動かす
-    "tired": "tidy",               # 疲れ → 片付ける
+SUGGEST_BY_LEVEL = {          # 疲れの段階（#10 の SCORE_LEVELS と同じ名前）→ 提案の種類
+    "calm": "deep",                # 元気 → 深く考える
+    "slightly_tired": "think",     # 少し疲れ → 考える・まとめる
+    "tired": "hands_on",           # 疲れ → 手を動かす
+    "very_tired": "tidy",          # かなり疲れ → 片付ける
     "exhausted": "rest",           # 限界 → 休む
 }
 SUGGEST_TEXT = {              # 画面に出す言葉と例
@@ -101,3 +101,48 @@ BASELINE_MIN_DAYS = 1         # 最初の記録からこの日数たつまでは
 BASELINE_MIN_MINUTES = 120    # 判定保留でない分がこれより少なければ基準を作らない
 BASELINE_WINDOW_DAYS = 7      # 基準を作るときに見る日数（直近7日）
 BASELINE_UPDATE_MIN = 60      # 記録中に基準を作り直す間隔（分）。API の1分ごとの計算の中で呼ぶ
+
+# 疲労スコアの計算（Issue #10）。重み・区切り・なめらかさは仮の値。3人のデータを見て調整してよい
+SCORE_WEIGHTS = {             # 指標ごとの重み（足して1）。どれも「大きいほど疲れ」の向き
+    "delete_rate": 0.30,           # 打ち間違い（デリート率）
+    "iki_iqr_ms": 0.20,            # リズムの乱れ（キー間隔のばらつき）
+    "iki_median_ms": 0.15,         # 打つ速さ（キー間隔。長いほどゆっくり）
+    "hold_median_ms": 0.15,        # キーを押している時間
+    "long_pause_count": 0.10,      # 手が止まる回数（5秒以上の間）
+    "app_switch_count": 0.10,      # アプリの切り替え
+}
+SCORE_DIRECTION = {m: 1 for m in SCORE_WEIGHTS}   # +1 = 大きいほど疲れ。逆の向きにしたい指標は -1 にする
+SCORE_MIN_SCALE = {           # MAD がこれより小さいときは、この値で割る（MAD = 0 で割らないため）
+    "delete_rate": 0.01,           # 1%
+    "iki_iqr_ms": 10.0,            # 10ミリ秒
+    "iki_median_ms": 10.0,
+    "hold_median_ms": 5.0,
+    "long_pause_count": 1.0,       # 1回
+    "app_switch_count": 1.0,
+}
+SCORE_Z_CLIP = 3.0            # ズレ（z）はこの範囲（−3〜+3）に切る。1つの指標だけでスコアが振り切れないように
+SCORE_SIGMOID_CENTER = 1.0    # ズレの合計がこの値のとき、スコア 50
+SCORE_SIGMOID_SLOPE = 1.5     # 大きいほど、ズレに対してスコアが急に上がる（普段どおり＝ズレ0 で約18）
+SCORE_SMOOTH_MIN = 5          # 直近この分数のスコアを平均して、アイコンがチカチカ変わらないようにする
+SCORE_REASON_Z = 1.0          # ズレがこれ以上（普段の範囲 中央値±MAD の外）の指標だけを理由に出す
+
+# 疲れの段階：(英語の名前, この値より小さければこの段階)。0〜100 を 20 ずつ5つに分ける
+#   画面の日本語は menubar/view.py の LEVEL_LABELS、提案は #11 の SUGGEST_BY_LEVEL
+SCORE_LEVELS = [
+    ("calm", 20),             # 0〜20   元気
+    ("slightly_tired", 40),   # 20〜40  少し疲れ
+    ("tired", 60),            # 40〜60  疲れ
+    ("very_tired", 80),       # 60〜80  かなり疲れ
+    ("exhausted", 100.0001),  # 80〜100 限界
+]
+
+# 理由の1行（一番ズレた指標ごと）。言葉は「眠気」ではなく「疲れ」にそろえる
+SCORE_REASONS = {
+    "delete_rate": "普段より打ち間違いが多め",
+    "iki_iqr_ms": "普段より打つリズムが乱れ気味",
+    "iki_median_ms": "普段より打つのがゆっくり",
+    "hold_median_ms": "普段よりキーを長く押している",
+    "long_pause_count": "普段より手が止まることが多め",
+    "app_switch_count": "普段よりアプリの切り替えが多め",
+}
+SCORE_REASON_NORMAL = "普段どおりのペース"

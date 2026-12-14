@@ -3,7 +3,7 @@
 本体（core/api/server.py）と、メニューバー（#13）・パネル（#15〜#17）の間のやりとりの約束です。
 変えるときは1人に確認してもらう（共通の部分なので）。
 
-v0.1 からの主な変更：疲れの段階を英語の5段階に、自己申告を 0〜100 の疲れ度合い（`fatigue`）・`answered`／`ignored` に、
+v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段階（スコアは 0〜100）に、自己申告を 0〜100 の疲れ度合い（`fatigue`）・`answered`／`ignored` に、
 作業の登録（/tasks）はなし（#11「ToDoは入力させない」）、ものさし用の `/metrics` を追加。
 
 ## 共通ルール
@@ -20,14 +20,14 @@ v0.1 からの主な変更：疲れの段階を英語の5段階に、自己申�
 - 動いているAPIの一覧と試し打ちは `http://127.0.0.1:8765/docs`
 
 ## 疲れの段階（level）
-5段階（12/14 チームで決定）。元気な順。
-| level | 画面の言葉（例） | 提案（#11、`kind`） |
-|---|---|---|
-| `fresh` | 元気 | 深く考える（`deep`） |
-| `calm` | ふつう | 考える・まとめる（`think`） |
-| `slightly_tired` | 少し疲れ | 手を動かす（`hands_on`） |
-| `tired` | 疲れ | 片付ける（`tidy`） |
-| `exhausted` | 限界 | 休む（`rest`） |
+5段階（12/14 チームで決定）。スコア 0〜100 を20ずつに分ける（区切りは #10 の core/config.py SCORE_LEVELS）。
+| level | スコア | 画面の言葉（例） | 提案（#11、`kind`） |
+|---|---|---|---|
+| `calm` | 0〜20 | 元気 | 深く考える（`deep`） |
+| `slightly_tired` | 20〜40 | 少し疲れ | 考える・まとめる（`think`） |
+| `tired` | 40〜60 | 疲れ | 手を動かす（`hands_on`） |
+| `very_tired` | 60〜80 | かなり疲れ | 片付ける（`tidy`） |
+| `exhausted` | 80〜100 | 限界 | 休む（`rest`） |
 
 日本語は画面で出す（panel/web/js/format.js）。スコアと段階の区切りは #10（docs/score.md）で決める。
 段階と提案の対応・言葉は core/config.py の SUGGEST_BY_LEVEL・SUGGEST_TEXT。
@@ -36,9 +36,10 @@ v0.1 からの主な変更：疲れの段階を英語の5段階に、自己申�
 | `calm` | 元気 | 考える |
 | `slightly_tired` | 少し疲れ | 手を動かす |
 | `tired` | 疲れ | 片付ける |
+| `very_tired` | かなり疲れ | （#11 で決める） |
 | `exhausted` | 限界 | 休む |
 
-日本語は画面で出す。スコアと段階の区切りは #10（docs/score.md）で決める。
+日本語は画面で出す。スコアは 0〜100（小数）で、20 ずつ5段階に分ける（くわしくは docs/score.md の「疲労スコア」）。
 
 ---
 
@@ -46,7 +47,7 @@ v0.1 からの主な変更：疲れの段階を英語の5段階に、自己申�
 メニューバーは1分ごと、パネルは開いている間30秒ごとに呼ぶ。
 ```json
 {
-  "score": 6.2,
+  "score": 52.4,
   "level": "tired",
   "reason": "普段より打ち間違いが多め",
   "top_metric": "delete_rate",
@@ -65,7 +66,7 @@ v0.1 からの主な変更：疲れの段階を英語の5段階に、自己申�
 省略すると直近24時間。今日のグラフに使う。
 ```json
 [
-  { "minute_ms": 1765607940000, "score": 5.8, "level": "slightly_tired", "pending": false },
+  { "minute_ms": 1765607940000, "score": 35.0, "level": "slightly_tired", "pending": false },
   { "minute_ms": 1765608000000, "score": null, "level": null, "pending": true }
 ]
 ```
@@ -141,13 +142,12 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 |---|---|---|
 | `features.compute_features(user_id, start_ms, end_ms, db_path)` ／ `save_features(df, db_path)` | #8 | 1分ごとの計算 |
 | `baseline.get_baseline(user_id) -> {metric: {"median", "mad"}} \| None` | #9 | `/metrics` |
-| `score.update_scores(user_id, now_ms)` | #10 | 1分ごとの計算（scores テーブルを更新） |
-| `score.get_latest_score(user_id) -> dict` | #10 | `/status`（キー：`minute_ms`、`score`、`level`、`reason`、`top_metric`、`pending`、`baseline_ready`） |
-| `score.get_scores(user_id, from_ms, to_ms) -> list[dict] \| DataFrame` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
+| `score.update_scores(user_id, now_ms, db_path)` | #10 | 1分ごとの計算（scores テーブルを更新） |
+| `score.get_latest_score(user_id, db_path) -> dict` | #10 | `/status`（キー：`minute_ms`、`score`、`level`、`reason`、`top_metric`、`pending`、`baseline_ready`） |
+| `score.get_scores(user_id, from_ms, to_ms, db_path) -> list[dict]` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
 | `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
 | `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
 
 ## 未決のこと
-- スコアの幅（0〜9 か 0〜100 か）と5段階の区切り（#10 で決める）
 - デモの早送り再生の API（やるなら足す）
 - `/status` を呼ぶ間隔（電池の減りを見て調整）

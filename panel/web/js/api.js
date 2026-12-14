@@ -118,8 +118,8 @@ function mock(method, path, body) {
   const hasScore = ready && !pending;
   if (base === "/status") {
     return Promise.resolve({
-      score: hasScore ? 6.2 : null,
-      level: hasScore ? "tired" : null,
+      score: hasScore ? 62 : null,
+      level: hasScore ? "very_tired" : null,
       reason: hasScore ? "普段より打ち間違いが多め" : null,
       top_metric: hasScore ? "delete_rate" : null,
       pending,
@@ -134,8 +134,8 @@ function mock(method, path, body) {
     const rows = [];
     for (let t = start; t <= now; t += 5 * MIN) {
       const x = (t - start) / (now - start);
-      const score = Math.round((2 + 5 * x + Math.sin(x * 12) * 0.8) * 10) / 10;
-      const level = score < 2 ? "fresh" : score < 4 ? "calm" : score < 5.5 ? "slightly_tired" : score < 7.5 ? "tired" : "exhausted";
+      const score = Math.round(15 + 55 * x + Math.sin(x * 12) * 8);
+      const level = ["calm", "slightly_tired", "tired", "very_tired", "exhausted"][Math.min(4, Math.floor(score / 20))];
       rows.push({ minute_ms: t, score, level, pending: false });
     }
     return Promise.resolve(rows);
@@ -160,9 +160,9 @@ function mock(method, path, body) {
   }
   if (base === "/suggestion") {
     return Promise.resolve({
-      level: hasScore ? "tired" : null,
+      level: hasScore ? "very_tired" : null,
       suggestion: hasScore ? {
-        id: 12, kind: "tidy", level: "tired", shown_ms: now - 3 * MIN, tried: false,
+        id: 12, kind: "tidy", level: "very_tired", shown_ms: now - 3 * MIN, tried: false,
         title: "片付ける作業", detail: "疲れが出ています。軽い作業で区切りをつけましょう",
         examples: ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"],
       } : null,

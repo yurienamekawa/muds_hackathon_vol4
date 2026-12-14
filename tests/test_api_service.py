@@ -57,26 +57,26 @@ class ServiceTest(unittest.TestCase):
 
     # --- スコアがあるとき ---------------------------------------------
     def test_status_with_score(self):
-        latest = {"minute_ms": T0, "score": 6.2, "level": "tired", "reason": "普段より打ち間違いが多め",
+        latest = {"minute_ms": T0, "score": 52.4, "level": "tired", "reason": "普段より打ち間違いが多め",
                   "top_metric": "delete_rate", "pending": False, "baseline_ready": True}
-        with fake_module("score", get_latest_score=lambda uid: latest):
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
             st = self.svc.status()
         self.assertJson(st)
-        self.assertEqual(st["score"], 6.2)
+        self.assertEqual(st["score"], 52.4)
         self.assertEqual(st["level"], "tired")
         self.assertIn(st["level"], LEVELS)
         self.assertEqual(st["updated_ms"], T0)
 
     def test_pending_hides_score(self):
-        latest = {"minute_ms": T0, "score": 6.2, "level": "tired", "pending": True, "baseline_ready": True}
-        with fake_module("score", get_latest_score=lambda uid: latest):
+        latest = {"minute_ms": T0, "score": 52.4, "level": "tired", "pending": True, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
             st = self.svc.status()
         self.assertIsNone(st["score"])
         self.assertIsNone(st["level"])
         self.assertTrue(st["pending"])
 
     def test_score_error_does_not_break_api(self):
-        def boom(uid):
+        def boom(uid, **kw):
             raise RuntimeError("計算のバグ")
         with fake_module("score", get_latest_score=boom), self.assertLogs("core.api.service", "ERROR"):
             st = self.svc.status()
@@ -84,12 +84,12 @@ class ServiceTest(unittest.TestCase):
 
     def test_history(self):
         rows = [{"minute_ms": T0, "score": float("nan"), "level": None, "pending": 1},
-                {"minute_ms": T0 + 60_000, "score": 4.0, "level": "slightly_tired", "pending": 0}]
-        with fake_module("score", get_scores=lambda uid, a, b: rows):
+                {"minute_ms": T0 + 60_000, "score": 35.0, "level": "slightly_tired", "pending": 0}]
+        with fake_module("score", get_scores=lambda uid, a, b, **kw: rows):
             h = self.svc.history(T0 - 1, T0 + 120_000)
         self.assertJson(h)
         self.assertIsNone(h[0]["score"])         # NaN は null
-        self.assertEqual(h[1]["score"], 4.0)
+        self.assertEqual(h[1]["score"], 35.0)
         with self.assertRaises(ApiError):
             self.svc.history(T0, T0)
 
@@ -115,10 +115,10 @@ class ServiceTest(unittest.TestCase):
     # --- 提案 --------------------------------------------------------
     def test_suggestion_and_try(self):
         latest = {"minute_ms": T0, "score": 7.0, "level": "tired", "pending": False, "baseline_ready": True}
-        with fake_module("score", get_latest_score=lambda uid: latest):
+        with fake_module("score", get_latest_score=lambda uid, db_path=None: latest):
             res = self.svc.suggestion()
         self.assertJson(res)
-        self.assertEqual(res["suggestion"]["kind"], "tidy")
+        self.assertEqual(res["suggestion"]["kind"], "hands_on")   # tired → 手を動かす
         sid = res["suggestion"]["id"]
         self.assertEqual(self.svc.try_suggestion({"id": sid}), {"ok": True, "id": sid})
         with self.assertRaises(ApiError):

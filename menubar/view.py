@@ -3,7 +3,7 @@
 API の /status の結果 → アイコンの画像・アイコンの横の文字・メニューの説明の行。
 
 アイコンの画像（#14）は menubar/icons/ に置く。ファイル名：
-    <level>.png（fresh.png、calm.png、slightly_tired.png、tired.png、exhausted.png）   段階ごと
+    <level>.png（calm.png、slightly_tired.png、tired.png、very_tired.png、exhausted.png）   段階ごと
     pending.png    判定保留（打鍵が少ない）
     learning.png   普段を覚えている（基準がまだない）
     paused.png     一時停止中
@@ -21,10 +21,10 @@ ICON_DIR = Path(__file__).resolve().parent / "icons"
 
 # 段階の日本語（画面の言葉。段階を変えたらここも足す）
 LEVEL_LABELS = {
-    "fresh": "元気",
-    "calm": "ふつう",
+    "calm": "元気",
     "slightly_tired": "少し疲れ",
     "tired": "疲れ",
+    "very_tired": "かなり疲れ",
     "exhausted": "限界",
 }
 # 画像がないときの記号。段階の順番で、だんだん減る電池のように見せる
