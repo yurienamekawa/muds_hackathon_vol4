@@ -79,21 +79,27 @@ class BoundaryTest(unittest.TestCase):
 
 
 class ContinuousTest(unittest.TestCase):
-    """continuous_min：1分ごとに打鍵があれば数え、打鍵のない分や gaps で0に戻る。"""
+    """continuous_min：論文と同じく「15分窓のキー間隔の平均が出ていて、その1分が gaps と重ならない」分を続けて数える。"""
 
     def test_streak(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "t.db"
             db = Database(user_id="test", path=path)
-            start = M - 60 * 60_000
-            # 60分のうち、0〜49分目に毎分1回打つ。50分目は打たない。51〜59分目にまた打つ
-            minutes = [k for k in range(60) if k != 50]
-            db.add_key_presses([(start + k * 60_000 + 10, start + k * 60_000 + 90, "char") for k in minutes])
+            start = M - 90 * 60_000
+            at = lambda k: start + k * 60_000             # k 分目の時刻
+            # 0〜39分目と43〜59分目に、毎分3回ずつ打つ（200ミリ秒おき）。20分目だけ打たない
+            burst_minutes = [k for k in range(60) if k != 20 and not 40 <= k <= 42]
+            db.add_key_presses([(at(k) + d, at(k) + d + 80, "char") for k in burst_minutes for d in (0, 200, 400)])
+            db.add_gap("paused", start_ms=at(40), end_ms=at(43))   # 40〜42分目は一時停止
             db.close()
-            df = compute_features("test", start, M, db_path=path).set_index("minute_ms")
-            self.assertEqual(df.loc[start + 50 * 60_000, "continuous_min"], 50)  # 0〜49分目の50分
-            self.assertEqual(df.loc[start + 51 * 60_000, "continuous_min"], 0)   # 50分目に打っていない
-            self.assertEqual(df.loc[M, "continuous_min"], 9)                     # 51〜59分目
+            c = compute_features("test", start, M, db_path=path).set_index("minute_ms")["continuous_min"]
+            self.assertEqual(c[at(40)], 40)   # 20分目に手が止まっても途切れない（15分窓に打鍵が残っている）
+            self.assertEqual(c[at(41)], 0)    # 一時停止と重なる → 途切れる
+            self.assertEqual(c[at(43)], 0)
+            self.assertEqual(c[at(44)], 1)    # また数え始める
+            self.assertEqual(c[at(60)], 17)
+            self.assertEqual(c[at(74)], 31)   # 打っていなくても、15分窓に59分目の打鍵が残っている間は続く
+            self.assertEqual(c[at(75)], 0)    # 15分窓に打鍵がなくなる → 途切れる
 
 
 if __name__ == "__main__":

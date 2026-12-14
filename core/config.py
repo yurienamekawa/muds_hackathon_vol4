@@ -76,3 +76,4 @@ SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉
 BASELINE_MIN_DAYS = 1         # 最初の記録からこの日数たつまでは基準を作らない（最初の1〜2日）
 BASELINE_MIN_MINUTES = 120    # 判定保留でない分がこれより少なければ基準を作らない
 BASELINE_WINDOW_DAYS = 7      # 基準を作るときに見る日数（直近7日）
+BASELINE_UPDATE_MIN = 60      # 記録中に基準を作り直す間隔（分）。API の1分ごとの計算の中で呼ぶ

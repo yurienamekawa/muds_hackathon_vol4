@@ -10,7 +10,7 @@
 
 検証・発表の分析用に、論文（de Jong 2020）と同じ条件の列も一緒に作る（アプリのスコアには使わない）。
   iki_mean_ms       キー間隔の平均（5秒より長い間隔は除く）
-  continuous_min    この分まで何分続けて打っているか（continuous_min >= 45 の行が論文と同じ条件）
+  continuous_min    15分窓のキー間隔の平均が何分続けて出ているか（continuous_min >= 45 の行が論文と同じ条件）
 
 ルール
   ・5秒以上のキー間隔は、キー間隔の計算から外す（長い停止として数える）
@@ -155,23 +155,6 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
     return row
 
 
-def _continuous_minutes(minute_ends: np.ndarray, down: np.ndarray, gaps: pd.DataFrame) -> dict[int, int]:
-    """各分の区切りについて「その分まで何分続けて打っているか」を数える（検証用）。
-
-    1分 [区切り − 1分, 区切り) の中に打鍵が1回以上あり、gaps と重なっていなければ「続いている」とし、
-    続いていれば1増やし、途切れたら0に戻す。
-    """
-    out, streak = {}, 0
-    for m in minute_ends:
-        m = int(m)
-        i, j = np.searchsorted(down, [m - MIN_MS, m], side="left")
-        typed = j > i
-        stopped = _gap_overlap_ms(m - MIN_MS, m, gaps) > 0
-        streak = streak + 1 if typed and not stopped else 0
-        out[m] = streak
-    return out
-
-
 # ----------------------------------------------------------------------
 # 4. 1分ごとに窓をずらして計算する
 # ----------------------------------------------------------------------
@@ -185,12 +168,13 @@ def compute_features(
     """
     window_ms = config.FEATURE_WINDOW_MIN * MIN_MS
     first = -(-start_ms // MIN_MS) * MIN_MS          # start_ms 以上で最初の1分の区切り（切り上げ）
-    minutes = np.arange(first, end_ms + 1, MIN_MS)   # 窓の終わりの一覧
+    # continuous_min を数えるため、start_ms より前の分もさかのぼって計算する（返すのは first 以降だけ）
+    calc_from = first - CONTINUOUS_LOOKBACK_MIN * MIN_MS
+    minutes = np.arange(calc_from, end_ms + 1, MIN_MS)   # 窓の終わりの一覧
 
     conn = sqlite3.connect(db_path or config.DB_PATH)
     try:
-        lookback_ms = max(window_ms, CONTINUOUS_LOOKBACK_MIN * MIN_MS)
-        keys, apps, gaps = _load(conn, user_id, first - lookback_ms, end_ms)
+        keys, apps, gaps = _load(conn, user_id, calc_from - window_ms, end_ms)
     finally:
         conn.close()
 
@@ -203,14 +187,13 @@ def compute_features(
     down = keys["down_ms"].to_numpy()
     pair_ok_all = ~_crosses_gaps(down[:-1], down[1:], gaps)
 
-    # 何分続けて打っているか（start_ms より前の分もさかのぼって数える）
-    continuous = _continuous_minutes(np.arange(first - lookback_ms + MIN_MS, end_ms + 1, MIN_MS), down, gaps)
-
     rows = []
+    streak = 0                                        # 何分続けて打っているか
     for m in minutes:
         w_start, w_end = int(m) - window_ms, int(m)
         active_ms = window_ms - _gap_overlap_ms(w_start, w_end, gaps)
         if active_ms <= 0:
+            streak = 0
             continue                                  # 窓がまるごと止まっていた
 
         # 窓の中のキーの範囲 [i, j)。down は時刻順なので searchsorted で探せる
@@ -223,8 +206,14 @@ def compute_features(
         row = {"user_id": user_id, "minute_ms": int(m), "active_ms": int(active_ms)}
         row.update(_one_window(win_keys, int(b - a), pair_ok))
         row["pending"] = int(row["n_keys"] < config.MIN_KEYS_PER_WINDOW)
-        row["continuous_min"] = continuous[int(m)]
-        rows.append(row)
+
+        # 論文と同じ数え方：その分の15分窓でキー間隔の平均が出ていて、その1分が gaps と重なっていなければ
+        # 「続いている」。1分くらい手が止まっても、15分窓に打鍵が残っていれば途切れない
+        ok = not np.isnan(row["iki_mean_ms"]) and _gap_overlap_ms(w_end - MIN_MS, w_end, gaps) == 0
+        streak = streak + 1 if ok else 0
+        row["continuous_min"] = streak
+        if m >= first:
+            rows.append(row)
 
     return pd.DataFrame(rows, columns=COLUMNS)
 

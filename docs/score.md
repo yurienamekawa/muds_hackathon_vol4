@@ -19,14 +19,14 @@
 | app_switch_count | アプリの切り替えの回数（gaps の中は数えない） | 回 |
 | pending | 1 = 打鍵が100未満で判定保留 | 0/1 |
 | iki_mean_ms | 【検証用】キー間隔の平均（5秒より長い間隔は除く。論文と同じ） | ms |
-| continuous_min | 【検証用】この分まで何分続けて打っているか | 分 |
+| continuous_min | 【検証用】15分窓のキー間隔の平均が、この分まで何分続けて出ているか | 分 |
 
 ルール
 - 5秒以上のキー間隔は、キー間隔の中央値・四分位範囲から外し、long_pause_count に数える
 - gaps（sleep, paused, app_off）の中のキーとアプリ切り替えは数えない。gaps をまたぐキー間隔は使わない
 - 窓がまるごと gaps の中の分は行を作らない
 - 打鍵が0の窓では、delete_rate などは空（NULL）
-- continuous_min：1分 [区切り − 1分, 区切り) に打鍵が1回以上あり gaps と重ならなければ「続いている」として1増やし、途切れたら0に戻す（最大120分さかのぼって数える）
+- continuous_min：その分の15分窓で iki_mean_ms が出ていて、その1分 [区切り − 1分, 区切り) が gaps と重ならなければ「続いている」として1増やし、途切れたら0に戻す（最大120分さかのぼって数える）。論文の「15分の平均が45回以上続いた区間」と同じ数え方で、1分くらい手が止まっても15分窓に打鍵が残っていれば途切れない
 - 15分・5秒・100打鍵は `core/config.py` の FEATURE_WINDOW_MIN、LONG_PAUSE_MS、MIN_KEYS_PER_WINDOW
 
 ### アプリ用と検証用の使い分け
@@ -56,6 +56,7 @@
 ## 普段の基準（baseline、Issue #9）
 
 計算：`core/analysis/baseline.py` の `update_baseline(user_id)`。読むのは `get_baseline(user_id)`（まだなければ `None`）。
+記録中は API の1分ごとの計算（`core/api/service.py` の `run_pipeline`）が、起動直後と、そのあと1時間に1回（`config.BASELINE_UPDATE_MIN`）呼ぶ。
 features_1min の6つの指標ごとに、本人の中央値と MAD（中央絶対偏差 = |値 − 中央値| の中央値）を持つ。
 
 | 列 | 意味 | 単位 |
