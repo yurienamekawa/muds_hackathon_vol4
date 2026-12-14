@@ -312,22 +312,24 @@ class Database:
     # ------------------------------------------------------------------
     def unsynced_rows(self, table: str, limit: int = 1000) -> list[dict[str, Any]]:
         """まだ送っていない行。Supabase に送る列だけを返す。"""
-        if table in APPEND_ONLY_TABLES:
-            last = self._conn.execute(
-                "SELECT last_synced_id FROM sync_state WHERE user_id = ? AND table_name = ?",
-                (self.user_id, table),
-            ).fetchone()[0]
-            rows = self._conn.execute(
-                f"SELECT * FROM {table} WHERE user_id = ? AND id > ? ORDER BY id LIMIT ?",
-                (self.user_id, last, limit),
-            ).fetchall()
-        elif table in MUTABLE_TABLES:
-            rows = self._conn.execute(
-                f"SELECT * FROM {table} WHERE user_id = ? AND dirty = 1 ORDER BY id LIMIT ?",
-                (self.user_id, limit),
-            ).fetchall()
-        else:
-            raise ValueError(f"{table} は Supabase に送らないテーブルです")
+        # 記録のスレッドが書いている途中（まだ確定していない行）を読まないように、ロックを取る
+        with self._lock:
+            if table in APPEND_ONLY_TABLES:
+                last = self._conn.execute(
+                    "SELECT last_synced_id FROM sync_state WHERE user_id = ? AND table_name = ?",
+                    (self.user_id, table),
+                ).fetchone()[0]
+                rows = self._conn.execute(
+                    f"SELECT * FROM {table} WHERE user_id = ? AND id > ? ORDER BY id LIMIT ?",
+                    (self.user_id, last, limit),
+                ).fetchall()
+            elif table in MUTABLE_TABLES:
+                rows = self._conn.execute(
+                    f"SELECT * FROM {table} WHERE user_id = ? AND dirty = 1 ORDER BY id LIMIT ?",
+                    (self.user_id, limit),
+                ).fetchall()
+            else:
+                raise ValueError(f"{table} は Supabase に送らないテーブルです")
         return [{k: r[k] for k in r.keys() if k not in LOCAL_ONLY_COLUMNS} for r in rows]
 
     def mark_synced(self, table: str, rows: Sequence[dict[str, Any]]) -> None:
@@ -343,12 +345,41 @@ class Database:
                     (max(ids), now_ms(), self.user_id, table),
                 )
             elif table in MUTABLE_TABLES:
-                self._conn.executemany(
-                    f"UPDATE {table} SET dirty = 0 WHERE id = ? AND user_id = ?",
-                    [(i, self.user_id) for i in ids],
-                )
+                # 送ったあとに中身が変わった行（例：送信中に gaps の end_ms が入った）は dirty のまま残して、次の回に送る
+                for r in rows:
+                    cols = [c for c in r if c not in ("id", "user_id")]
+                    where = " AND ".join(f"{c} IS ?" for c in cols)
+                    self._conn.execute(
+                        f"UPDATE {table} SET dirty = 0 WHERE id = ? AND user_id = ?" + (f" AND {where}" if where else ""),
+                        [r["id"], self.user_id, *(r[c] for c in cols)],
+                    )
             else:
                 raise ValueError(f"{table} は Supabase に送らないテーブルです")
+
+    def first_unsynced(self, table: str) -> dict[str, Any] | None:
+        """まだ送っていない行のうち、いちばん番号の小さい行（送り先とのずれの確認に使う）。"""
+        rows = self.unsynced_rows(table, limit=1)
+        return rows[0] if rows else None
+
+    def last_synced_id(self, table: str) -> int:
+        with self._lock:
+            return self._conn.execute(
+                "SELECT last_synced_id FROM sync_state WHERE user_id = ? AND table_name = ?",
+                (self.user_id, table),
+            ).fetchone()[0]
+
+    def unsynced_count(self, table: str) -> int:
+        """まだ送っていない行の数。"""
+        if table in APPEND_ONLY_TABLES:
+            last = self.last_synced_id(table)
+            return self._conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE user_id = ? AND id > ?", (self.user_id, last)
+            ).fetchone()[0]
+        if table in MUTABLE_TABLES:
+            return self._conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE user_id = ? AND dirty = 1", (self.user_id,)
+            ).fetchone()[0]
+        raise ValueError(f"{table} は Supabase に送らないテーブルです")
 
     # ------------------------------------------------------------------
     @staticmethod
