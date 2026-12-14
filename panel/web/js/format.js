@@ -1,8 +1,9 @@
 // 画面に出す言葉と、時刻の直し方。画面の言葉は全部ここにまとめる（ゆめかが自由に変えてよい）。
 
-// 疲れの段階（API の level）→ 画面の言葉。段階が5つになったらここに足す
+// 疲れの段階（API の level）→ 画面の言葉。元気な順の5段階
 export const LEVEL_LABELS = {
-  calm: "元気",
+  fresh: "元気",
+  calm: "ふつう",
   slightly_tired: "少し疲れ",
   tired: "疲れ",
   exhausted: "限界",

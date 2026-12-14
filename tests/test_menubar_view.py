@@ -39,6 +39,8 @@ class MenubarViewTest(unittest.TestCase):
         self.assertIsNone(v["icon"])
         self.assertTrue(v["title"].endswith("6.2"))
         self.assertNotEqual(view.render({**OK, "level": "calm"})["title"], v["title"])   # 段階で記号が変わる
+        marks = [view.render({**OK, "level": lv})["title"].split()[0] for lv in ("fresh", "calm", "slightly_tired", "tired", "exhausted")]
+        self.assertEqual(len(set(marks)), 5)                                              # 5段階で全部ちがう記号
         self.assertEqual(view.render(None)["title"], "×")
 
     def test_images_are_used_when_present(self):

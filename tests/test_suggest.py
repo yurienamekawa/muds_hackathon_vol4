@@ -25,6 +25,7 @@ class SuggestTest(unittest.TestCase):
         return suggest(level, user_id="u", db_path=self.path, now=t)
 
     def test_mapping(self):
+        self.assertEqual(suggest("fresh")["kind"], "deep")
         self.assertEqual(suggest("calm")["kind"], "think")
         self.assertEqual(suggest("slightly_tired")["kind"], "hands_on")
         self.assertEqual(suggest("tired")["kind"], "tidy")
