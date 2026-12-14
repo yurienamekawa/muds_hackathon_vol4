@@ -135,7 +135,7 @@ function mock(method, path, body) {
     for (let t = start; t <= now; t += 5 * MIN) {
       const x = (t - start) / (now - start);
       const score = Math.round((2 + 5 * x + Math.sin(x * 12) * 0.8) * 10) / 10;
-      const level = score < 3 ? "calm" : score < 5 ? "slightly_tired" : score < 7 ? "tired" : "exhausted";
+      const level = score < 2 ? "fresh" : score < 4 ? "calm" : score < 5.5 ? "slightly_tired" : score < 7.5 ? "tired" : "exhausted";
       rows.push({ minute_ms: t, score, level, pending: false });
     }
     return Promise.resolve(rows);
