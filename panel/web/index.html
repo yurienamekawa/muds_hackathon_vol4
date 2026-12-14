@@ -2,12 +2,31 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>パネル</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <!-- メインのパネル（疲労スコア、ずれた指標、作業の提案、自己申告） -->
-  <script src="js/api.js"></script>
-  <script src="js/main.js"></script>
+  <!-- メニューバーのアイコンを左クリックすると、この画面が真下に出る（幅360×高さ480） -->
+  <main class="panel">
+    <p id="loading" class="panel__loading">読み込み中…</p>
+    <section id="status-message" class="status-message" hidden></section>
+
+    <!-- 最初の画面（#16） -->
+    <section id="home" class="panel__view">
+      <section id="score-card" class="score-card" hidden></section>
+      <section id="reason-button" class="reason-button" hidden></section>
+      <section id="today-chart" class="today-chart" hidden></section>
+      <section id="suggestion-card" class="suggestion-card" hidden></section>
+    </section>
+
+    <!-- ものさしの画面（#17） -->
+    <section id="ruler" class="panel__view ruler" hidden></section>
+
+    <footer class="panel__footer">
+      <button id="pause" class="panel__pause" type="button">一時停止</button>
+    </footer>
+  </main>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
