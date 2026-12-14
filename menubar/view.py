@@ -24,6 +24,7 @@ LEVEL_LABELS = {
     "calm": "元気",
     "slightly_tired": "少し疲れ",
     "tired": "疲れ",
+    "very_tired": "かなり疲れ",
     "exhausted": "限界",
 }
 # 画像がないときの記号。段階の順番で、だんだん減る電池のように見せる

@@ -17,7 +17,7 @@ from core.storage.db import KEY_DETAILS, Database, now_ms
 
 log = logging.getLogger(__name__)
 
-LEVELS = ("calm", "slightly_tired", "tired", "exhausted")
+LEVELS = tuple(name for name, _ in config.SCORE_LEVELS)   # calm〜exhausted の5段階（#10）
 METRICS = ("delete_rate", "iki_median_ms", "iki_iqr_ms", "hold_median_ms", "long_pause_count", "app_switch_count")
 DAY_MS = 24 * 60 * 60 * 1000
 MIN_MS = 60_000
@@ -82,7 +82,7 @@ class Service:
         if fn is None:
             return None
         try:
-            return fn(self.user_id)
+            return fn(self.user_id, db_path=self.db.path)
         except Exception:
             log.exception("get_latest_score でエラー")
             return None
@@ -117,7 +117,7 @@ class Service:
         fn = _optional("score", "get_scores")
         if fn is None:
             return []
-        rows = fn(self.user_id, from_ms, to_ms)
+        rows = fn(self.user_id, from_ms, to_ms, db_path=self.db.path)
         if hasattr(rows, "to_dict"):
             rows = rows.to_dict("records")
         return [
@@ -253,7 +253,7 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
     update = _optional("score", "update_scores")
     if update:
         try:
-            done["scores"] = update(db.user_id, now)
+            done["scores"] = update(db.user_id, now, db_path=db.path)
         except Exception:
             log.exception("update_scores でエラー")
     return done
