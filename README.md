@@ -20,8 +20,10 @@ cp .env.example .env              # .env に自分の値を入れる
 OSはMacのみ。新しいライブラリは、バージョンつきで `requirements.txt` に足して2人に知らせる。
 
 ## 記録を始める（Mac）
-1. `.env` に `SUPABASE_URL`・`SUPABASE_ANON_KEY`（Supabase の Project Settings → API）と `KEYBOARD`（内蔵なら `builtin`、外付けなら `external`）を入れる。
-   `USER_ID` は空のままでよい（初回の起動で Supabase に匿名でサインインして、このパソコンの ID が自動で決まる。初回だけネットが必要）
+1. `.env` に次を入れる
+   - `SUPABASE_URL`・`SUPABASE_ANON_KEY`（Supabase の Project Settings → API）
+   - `USER_ID`・`SUPABASE_EMAIL`・`SUPABASE_PASSWORD`：自分の Supabase ユーザー（Authentication → Users。いなければ Add user で作る。1人1ユーザー）の UID とメールとパスワード
+   - `KEYBOARD`（内蔵なら `builtin`、外付けなら `external`）
 2. Macの許可を出す：**システム設定 → プライバシーとセキュリティ → 入力監視** を開き、
    コマンドを動かすアプリ（ターミナル、iTerm、VS Code など）をオンにする。
    一覧にないときは、先に下の 3 を一度実行すると、Macの確認が出て一覧に追加される
@@ -44,8 +46,10 @@ OSはMacのみ。新しいライブラリは、バージョンつきで `require
 
 - 送るもの：sessions、gaps、self_reports、key_presses、mouse_clicks、mouse_scrolls、app_switches（mouse_moves は容量のため送らない）
 - Supabase では自分の行しか読み書きできない（RLS）
-- 自分の ID とログイン情報は `data/supabase_session.json` に入る。**`data/` は消さない**（消すと別人扱いになり、番号も1から振り直しになる。振り直しに気づいたら送るのを止める）
-- 最初の1回だけ、Supabase のダッシュボードで Authentication → Sign In / Providers →「Allow anonymous sign-ins」をオンにしておく（1人がやればよい）
+- `.env` のメールとパスワードでログインして送る。ログインした ID と `USER_ID` が違うときは送らない
+- **`data/` は消さない**（消すと番号が1から振り直しになり、送った記録とぶつかる。振り直しに気づいたら送るのを止める）
+- メールのユーザーを使わないとき（`USER_ID`・メール・パスワードを全部空）は、初回の起動で匿名サインインして ID が自動で決まり、`data/supabase_session.json` に残る。
+  この場合は Supabase の Authentication → Sign In / Providers →「Allow anonymous sign-ins」をオンにしておく
 
 ## 一時停止と、保存するもの
 一時停止は `python -m core.main pause`、再開は `python -m core.main resume`（止めている間は何も記録せず、止めていた時間だけが残る）。

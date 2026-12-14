@@ -1,10 +1,10 @@
 """設定（ファイルの場所、記録の間隔など）。.env から読み込む。
 
 .env の例は .env.example を見る。記録に使うのは次の値。
-  USER_ID   匿名ID（Supabase の UID）。空なら初回の起動で Supabase に匿名でサインインして自動で決まる
-            （決まった ID は data/supabase_session.json に残る）
+  USER_ID   自分の Supabase ユーザーの UID
+            （USER_ID・メール・パスワードが全部空なら、初回の起動で匿名サインインして自動で決まり、data/supabase_session.json に残る）
   SUPABASE_URL / SUPABASE_ANON_KEY   送り先の Supabase（Project Settings → API）
-  SUPABASE_EMAIL / SUPABASE_PASSWORD メールでログインするときだけ。空なら匿名サインイン
+  SUPABASE_EMAIL / SUPABASE_PASSWORD Supabase に送るときのログイン（USER_ID のユーザー）
   KEYBOARD  builtin（内蔵）か external（外付け）
   DB_PATH   SQLite のファイル。空なら data/fatigue.db
             ダミーデータで画面を作るときは DB_PATH=data/dummy.db、USER_ID=dummy にする
