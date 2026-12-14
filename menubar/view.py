@@ -1,0 +1,90 @@
+"""メニューバーに何を出すかを決める部分（Issue #13）。rumps に依存しないので、ここだけでテストできる。
+
+API の /status の結果 → アイコンの画像・アイコンの横の文字・メニューの説明の行。
+
+アイコンの画像（#14）は menubar/icons/ に置く。ファイル名：
+    <level>.png（例：calm.png、tired.png）   段階ごと
+    pending.png    判定保留（打鍵が少ない）
+    learning.png   普段を覚えている（基準がまだない）
+    paused.png     一時停止中
+    offline.png    本体が動いていない
+画像がまだないときは、文字（記号）で出す。段階の数が変わっても（4→5）、画像を足すだけでよい。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from core import config
+
+ICON_DIR = Path(__file__).resolve().parent / "icons"
+
+# 段階の日本語（画面の言葉。段階を変えたらここも足す）
+LEVEL_LABELS = {
+    "calm": "元気",
+    "slightly_tired": "少し疲れ",
+    "tired": "疲れ",
+    "exhausted": "限界",
+}
+# 画像がないときの記号。段階の順番で、だんだん減る電池のように見せる
+FALLBACK_MARKS = ["●●●●", "●●●○", "●●○○", "●○○○", "○○○○"]
+STATE_MARKS = {"pending": "…", "learning": "◌", "paused": "⏸", "offline": "×"}
+
+
+def _icon(name: str) -> str | None:
+    p = ICON_DIR / f"{name}.png"
+    return str(p) if p.exists() else None
+
+
+def _mark_for_level(level: str) -> str:
+    # 段階の順番は #11 の対応表（config.SUGGEST_BY_LEVEL）。まだなければ LEVEL_LABELS の順
+    levels = list(getattr(config, "SUGGEST_BY_LEVEL", LEVEL_LABELS))
+    if level not in levels:
+        return "?"
+    i = levels.index(level)
+    # 段階の数に合わせて、記号の列から均等に選ぶ
+    j = round(i * (len(FALLBACK_MARKS) - 1) / max(1, len(levels) - 1))
+    return FALLBACK_MARKS[j]
+
+
+def _fmt_score(score) -> str:
+    if score is None:
+        return ""
+    return f"{score:.1f}" if isinstance(score, float) and not score.is_integer() else str(int(score))
+
+
+def render(status: dict | None) -> dict:
+    """/status の結果から、メニューバーの表示を決める。status が None なら本体が動いていない。
+
+    返すもの：
+      state   offline／paused／learning／pending／score
+      icon    画像のパス（なければ None）
+      title   アイコンの横に出す文字（画像がないときは記号＋数字）
+      lines   メニューの一番上に出す説明（押せない行）
+      recording  記録中か（一時停止のメニューの文字に使う）
+    """
+    if status is None:
+        state, lines, recording = "offline", ["本体が動いていません", "python -m core.main で起動してください"], False
+    elif not status.get("recording", True):
+        state, lines, recording = "paused", ["記録を一時停止しています"], False
+    elif not status.get("baseline_ready"):
+        state, lines, recording = "learning", ["普段のあなたを覚えています", "1〜2日使うとスコアが出ます"], True
+    elif status.get("pending") or status.get("level") is None:
+        state, lines, recording = "pending", ["打鍵が少ないので判定を保留しています"], True
+    else:
+        state, recording = "score", True
+        level = status["level"]
+        label = LEVEL_LABELS.get(level, level)
+        lines = [f"今の疲れ：{label}（{_fmt_score(status.get('score'))}）"]
+        if status.get("reason"):
+            lines.append(status["reason"])
+
+    if state == "score":
+        icon = _icon(status["level"])
+        mark = _mark_for_level(status["level"])
+        number = _fmt_score(status.get("score"))
+        title = number if icon else f"{mark} {number}".strip()
+    else:
+        icon = _icon(state)
+        title = "" if icon else STATE_MARKS[state]
+    return {"state": state, "icon": icon, "title": title, "lines": lines, "recording": recording}

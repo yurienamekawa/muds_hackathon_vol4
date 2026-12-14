@@ -1,0 +1,54 @@
+"""メニューバーの表示を決める部分のテスト（Issue #13）。rumps は使わない。
+
+    python -m unittest discover -s tests
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from menubar import view
+
+OK = {"score": 6.2, "level": "tired", "reason": "普段より打ち間違いが多め", "pending": False,
+      "baseline_ready": True, "recording": True}
+
+
+class MenubarViewTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.icons = mock.patch.object(view, "ICON_DIR", Path(self.tmp.name))
+        self.icons.start()
+
+    def tearDown(self):
+        self.icons.stop()
+        self.tmp.cleanup()
+
+    def test_states(self):
+        self.assertEqual(view.render(None)["state"], "offline")
+        self.assertEqual(view.render({**OK, "recording": False})["state"], "paused")
+        self.assertEqual(view.render({**OK, "baseline_ready": False})["state"], "learning")
+        self.assertEqual(view.render({**OK, "pending": True, "level": None})["state"], "pending")
+        v = view.render(OK)
+        self.assertEqual(v["state"], "score")
+        self.assertIn("疲れ", v["lines"][0])
+        self.assertEqual(v["lines"][1], "普段より打ち間違いが多め")
+
+    def test_text_when_no_images(self):
+        v = view.render(OK)
+        self.assertIsNone(v["icon"])
+        self.assertTrue(v["title"].endswith("6.2"))
+        self.assertNotEqual(view.render({**OK, "level": "calm"})["title"], v["title"])   # 段階で記号が変わる
+        self.assertEqual(view.render(None)["title"], "×")
+
+    def test_images_are_used_when_present(self):
+        (Path(self.tmp.name) / "tired.png").write_bytes(b"")
+        (Path(self.tmp.name) / "offline.png").write_bytes(b"")
+        v = view.render(OK)
+        self.assertTrue(v["icon"].endswith("tired.png"))
+        self.assertEqual(v["title"], "6.2")                  # 画像があるときは数字だけ
+        self.assertEqual(view.render(None)["title"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()
