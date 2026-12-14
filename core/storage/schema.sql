@@ -53,19 +53,20 @@ CREATE TABLE IF NOT EXISTS key_presses (
 CREATE INDEX IF NOT EXISTS key_presses_user_down_idx ON key_presses (user_id, down_ms);
 
 
--- self_reports：自己申告（1〜9 の level）
+-- self_reports：自己申告。「今、どれくらい頭が疲れていますか」を 0〜100 のバー（VAS）で聞いた値（fatigue）
+--   0 = まったく疲れていない、100 = これ以上ないほど疲れている（#5。前は 1〜9 の level だった）
 CREATE TABLE IF NOT EXISTS self_reports (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    TEXT    NOT NULL,
   prompt_ms  INTEGER NOT NULL,               -- 通知で聞いた時刻
   answer_ms  INTEGER,                        -- 答えた時刻（反応がなかったときは空）
-  level      INTEGER CHECK (level BETWEEN 1 AND 9),  -- 答えた値（反応がなかったときは空）
+  fatigue    INTEGER CHECK (fatigue BETWEEN 0 AND 100),  -- 答えた値 0〜100（反応がなかったときは空）
   response   TEXT    NOT NULL CHECK (response IN ('answered', 'ignored')),
   dirty      INTEGER NOT NULL DEFAULT 1,
   -- 答えたときは値と答えた時刻が必須、反応がなかったときはどちらも空
   CHECK (
-    (response = 'answered' AND level IS NOT NULL AND answer_ms IS NOT NULL)
-    OR (response = 'ignored' AND level IS NULL AND answer_ms IS NULL)
+    (response = 'answered' AND fatigue IS NOT NULL AND answer_ms IS NOT NULL)
+    OR (response = 'ignored' AND fatigue IS NULL AND answer_ms IS NULL)
   )
 );
 CREATE INDEX IF NOT EXISTS self_reports_user_prompt_idx ON self_reports (user_id, prompt_ms);
@@ -150,7 +151,7 @@ BEGIN
 END;
 
 CREATE TRIGGER IF NOT EXISTS self_reports_mark_dirty
-AFTER UPDATE OF prompt_ms, answer_ms, level, response ON self_reports
+AFTER UPDATE OF prompt_ms, answer_ms, fatigue, response ON self_reports
 BEGIN
   UPDATE self_reports SET dirty = 1 WHERE id = NEW.id;
 END;

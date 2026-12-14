@@ -61,7 +61,7 @@ class SyncTest(unittest.TestCase):
         self.db.add_mouse_scroll(0, -3, ts_ms=t + 2)
         self.db.add_app_switch("Code", ts_ms=t + 3)
         gid = self.db.start_gap("paused", start_ms=t + 5000)
-        self.db.add_answered_report(prompt_ms=t, level=5, answer_ms=t + 10)
+        self.db.add_answered_report(prompt_ms=t, fatigue=50, answer_ms=t + 10)
         return sid, gid
 
     def test_sends_everything_once_in_batches(self):
