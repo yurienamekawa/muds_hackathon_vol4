@@ -72,6 +72,7 @@ SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
 # 提案（Issue #11）。チームで調整してよい
+# 段階の数を変えるとき（例：KSS に合わせて5段階）は、SUGGEST_BY_LEVEL に段階を、SUGGEST_TEXT に種類を足すだけでよい
 SUGGEST_BY_LEVEL = {          # 疲れの段階 → 提案の種類
     "calm": "think",               # 元気 → 考える
     "slightly_tired": "hands_on",  # 少し疲れ → 手を動かす

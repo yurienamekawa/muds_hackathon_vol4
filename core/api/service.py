@@ -17,7 +17,7 @@ from core.storage.db import KEY_DETAILS, Database, now_ms
 
 log = logging.getLogger(__name__)
 
-LEVELS = ("calm", "slightly_tired", "tired", "exhausted")
+LEVELS = tuple(config.SUGGEST_BY_LEVEL)   # 疲れの段階（config.py の対応表で決まる）
 METRICS = ("delete_rate", "iki_median_ms", "iki_iqr_ms", "hold_median_ms", "long_pause_count", "app_switch_count")
 DAY_MS = 24 * 60 * 60 * 1000
 MIN_MS = 60_000

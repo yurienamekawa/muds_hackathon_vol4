@@ -189,8 +189,8 @@ CREATE TABLE IF NOT EXISTS suggestions (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    TEXT    NOT NULL,
   shown_ms   INTEGER NOT NULL,                 -- 出し始めた時刻
-  level      TEXT    NOT NULL CHECK (level IN ('calm', 'slightly_tired', 'tired', 'exhausted')),
-  kind       TEXT    NOT NULL CHECK (kind IN ('think', 'hands_on', 'tidy', 'rest')),
+  level      TEXT    NOT NULL,                 -- 疲れの段階（#10。種類は core/config.py の SUGGEST_BY_LEVEL）
+  kind       TEXT    NOT NULL,                 -- 提案の種類（core/config.py の SUGGEST_TEXT）
   tried_ms   INTEGER                           -- 「やってみる」を押した時刻。押していなければ空
 );
 CREATE INDEX IF NOT EXISTS suggestions_user_shown_idx ON suggestions (user_id, shown_ms);

@@ -33,6 +33,16 @@ class SuggestTest(unittest.TestCase):
         card = suggest("tired")
         self.assertTrue(card["title"] and card["detail"] and card["examples"])
 
+    def test_levels_come_from_config(self):
+        from unittest import mock
+        from core import config
+        five = {"lv1": "deep", "lv2": "think", "lv3": "hands_on", "lv4": "tidy", "lv5": "rest"}
+        text = dict(config.SUGGEST_TEXT, deep={"title": "深く考える作業", "detail": "", "examples": []})
+        with mock.patch.object(config, "SUGGEST_BY_LEVEL", five), mock.patch.object(config, "SUGGEST_TEXT", text):
+            self.assertEqual(suggest("lv1")["kind"], "deep")
+            self.assertEqual(self.s("lv1", T0)["kind"], "deep")          # テーブルにも入る
+            self.assertIsNone(suggest("tired"))
+
     def test_hold_and_switch(self):
         a = self.s("calm", T0)
         self.assertEqual(self.s("calm", T0 + 30 * MIN)["id"], a["id"])        # 同じ提案なら行を増やさない

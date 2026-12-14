@@ -1,6 +1,6 @@
 """疲れ具合に合わせた作業の提案（Issue #11）。
 
-疲れの段階（#10 の level）に合わせて、考える／手を動かす／片付ける／休む のどれか1つを返す。
+疲れの段階（#10 の level）に合わせて、提案を1つ返す（今は 考える／手を動かす／片付ける／休む）。
 対応表と言葉は core/config.py の SUGGEST_BY_LEVEL・SUGGEST_TEXT（チームで調整できる）。
 
 - 同じ提案が何度も切り替わらないよう、一度出した提案は SUGGEST_HOLD_MIN 分は変えない
@@ -22,8 +22,13 @@ from typing import Any
 from core import config
 from core.storage.db import now_ms
 
-LEVELS = ("calm", "slightly_tired", "tired", "exhausted")
-KINDS = ("think", "hands_on", "tidy", "rest")
+# 段階と種類は config.py の対応表から決まる（段階の数を変えるときは config.py だけ直せばよい）
+def levels() -> tuple[str, ...]:
+    return tuple(config.SUGGEST_BY_LEVEL)
+
+
+def kinds() -> tuple[str, ...]:
+    return tuple(config.SUGGEST_TEXT)
 
 
 def _card(kind: str, **extra: Any) -> dict:
@@ -48,7 +53,7 @@ def suggest(level: str, user_id: str | None = None, db_path: Path | str | None =
 
     user_id を渡すと、出した提案を suggestions に残し、返す dict に id と shown_ms がつく。
     """
-    if level not in LEVELS:
+    if level not in config.SUGGEST_BY_LEVEL:
         return None
     kind = config.SUGGEST_BY_LEVEL[level]
     if user_id is None:
