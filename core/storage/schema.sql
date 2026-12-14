@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS features_1min (
   pending           INTEGER NOT NULL CHECK (pending IN (0, 1)),  -- 1 = 打鍵が少なく判定保留
   -- ここから下は検証・発表の分析用（論文 de Jong 2020 と同じ条件）。アプリのスコアには使わない
   iki_mean_ms       REAL,                      -- キー間隔の平均（5秒より長い間隔は除く）
-  continuous_min    INTEGER NOT NULL,          -- この分まで何分続けて打っているか（45以上が論文の条件）
+  continuous_min    INTEGER NOT NULL DEFAULT 0, -- この分まで何分続けて打っているか（45以上が論文の条件）
   UNIQUE (user_id, minute_ms)
 );
 CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);
