@@ -3,7 +3,7 @@
 本体（core/api/server.py）と、メニューバー（#13）・パネル（#15〜#17）の間のやりとりの約束です。
 変えるときは1人に確認してもらう（共通の部分なので）。
 
-v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段階（スコアは 0〜100）に、自己申告を 1〜9・answered／ignored に、
+v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段階（スコアは 0〜100）に、自己申告を 0〜100 の疲れ度合い（`fatigue`）・`answered`／`ignored` に、
 作業の登録（/tasks）はなし（#11「ToDoは入力させない」）、ものさし用の `/metrics` を追加。
 
 ## 共通ルール
@@ -20,8 +20,19 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - 動いているAPIの一覧と試し打ちは `http://127.0.0.1:8765/docs`
 
 ## 疲れの段階（level）
-| level | 画面の言葉（例） | 提案（#11） |
-|---|---|---|
+5段階（12/14 チームで決定）。スコア 0〜100 を20ずつに分ける（区切りは #10 の core/config.py SCORE_LEVELS）。
+| level | スコア | 画面の言葉（例） | 提案（#11、`kind`） |
+|---|---|---|---|
+| `calm` | 0〜20 | 元気 | 深く考える（`deep`） |
+| `slightly_tired` | 20〜40 | 少し疲れ | 考える・まとめる（`think`） |
+| `tired` | 40〜60 | 疲れ | 手を動かす（`hands_on`） |
+| `very_tired` | 60〜80 | かなり疲れ | 片付ける（`tidy`） |
+| `exhausted` | 80〜100 | 限界 | 休む（`rest`） |
+
+日本語は画面で出す（panel/web/js/format.js）。スコアと段階の区切りは #10（docs/score.md）で決める。
+段階と提案の対応・言葉は core/config.py の SUGGEST_BY_LEVEL・SUGGEST_TEXT。
+
+---|---|---|
 | `calm` | 元気 | 考える |
 | `slightly_tired` | 少し疲れ | 手を動かす |
 | `tired` | 疲れ | 片付ける |
@@ -82,14 +93,20 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 ```json
 {
   "level": "tired",
-  "suggestion": { "id": 12, "kind": "tidy", "title": "片付ける", "detail": "メールの返信、ファイルの整理など" }
+  "suggestion": {
+    "id": 12, "kind": "tidy", "level": "tired", "shown_ms": 1765608000000, "tried": false,
+    "title": "片付ける作業", "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
+    "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"]
+  }
 }
 ```
-- `kind`：`think`／`hands_on`／`tidy`／`rest`
+- `kind`：`deep`（深く考える）／`think`（考える・まとめる）／`hands_on`（手を動かす）／`tidy`（片付ける）／`rest`（休む）。言葉と例は core/config.py の SUGGEST_TEXT
+- 一度出した提案は10分は変えない（「休む」に変わるときだけすぐ変わる）。同じ提案のあいだは `id` も同じ
+- `tried`：「やってみる」をもう押したか
 - スコアが出ていないとき（判定保留、基準がまだない）は `"suggestion": null`
 
 ### 「やってみる」を押した　`POST /suggestion/try`
-送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true }`（#11 ができるまでは 501 `not_ready`）
+送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true, "id": 12 }`（id がないと 400、見つからないと 404）
 
 ## 5. 自己申告　`POST /self-report`
 「疲れ度合い」を 0〜100 のバー（VAS）で聞き、答えた／反応がなかったときに送る（#5）。
@@ -128,8 +145,8 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `score.update_scores(user_id, now_ms, db_path)` | #10 | 1分ごとの計算（scores テーブルを更新） |
 | `score.get_latest_score(user_id, db_path) -> dict` | #10 | `/status`（キー：`minute_ms`、`score`、`level`、`reason`、`top_metric`、`pending`、`baseline_ready`） |
 | `score.get_scores(user_id, from_ms, to_ms, db_path) -> list[dict]` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
-| `suggest.suggest(level) -> {"id"?, "kind", "title", "detail"}` | #11 | `/suggestion` |
-| `suggest.record_try(user_id, body)` | #11 | `/suggestion/try` |
+| `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
+| `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
 
 ## 未決のこと
 - デモの早送り再生の API（やるなら足す）

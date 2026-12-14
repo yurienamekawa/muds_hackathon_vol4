@@ -3,7 +3,7 @@
 API の /status の結果 → アイコンの画像・アイコンの横の文字・メニューの説明の行。
 
 アイコンの画像（#14）は menubar/icons/ に置く。ファイル名：
-    <level>.png（例：calm.png、tired.png）   段階ごと
+    <level>.png（calm.png、slightly_tired.png、tired.png、very_tired.png、exhausted.png）   段階ごと
     pending.png    判定保留（打鍵が少ない）
     learning.png   普段を覚えている（基準がまだない）
     paused.png     一時停止中

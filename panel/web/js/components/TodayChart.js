@@ -11,7 +11,7 @@ export function renderTodayChart(el, { history }) {
   if (pts.length < 2) return (el.innerHTML = "");
   const t0 = pts[0].minuteMs, t1 = pts[pts.length - 1].minuteMs;
   const x = (t) => PAD + ((t - t0) / Math.max(1, t1 - t0)) * (W - PAD * 2);
-  const y = (s) => H - PAD - (s / 9) * (H - PAD * 2); // スコア 0〜9
+  const y = (s) => H - PAD - (s / 100) * (H - PAD * 2); // スコア 0〜100
   let d = "", prev = null;
   for (const r of history) {
     if (r.score == null) { prev = null; continue; }

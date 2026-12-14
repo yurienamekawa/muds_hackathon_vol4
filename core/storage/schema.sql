@@ -187,6 +187,18 @@ CREATE TABLE IF NOT EXISTS features_1min (
 CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);
 
 
+-- suggestions：出した提案と「やってみる」を押したか（Issue #11）
+--   同じ提案を出しているあいだは行を増やさない（切り替わったときだけ1行）
+CREATE TABLE IF NOT EXISTS suggestions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT    NOT NULL,
+  shown_ms   INTEGER NOT NULL,                 -- 出し始めた時刻
+  level      TEXT    NOT NULL,                 -- 疲れの段階（#10。種類は core/config.py の SUGGEST_BY_LEVEL）
+  kind       TEXT    NOT NULL,                 -- 提案の種類（core/config.py の SUGGEST_TEXT）
+  tried_ms   INTEGER                           -- 「やってみる」を押した時刻。押していなければ空
+);
+CREATE INDEX IF NOT EXISTS suggestions_user_shown_idx ON suggestions (user_id, shown_ms);
+
 -- baseline：普段の基準（Issue #9）。本人×指標ごとに1行。作り直すたびに上書きする
 --   features_1min の判定保留でない分から、指標ごとに中央値と MAD を計算した値
 --   MAD（中央絶対偏差）= |値 − 中央値| の中央値。1.4826 倍などの補正はしていない

@@ -72,6 +72,30 @@ SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
+# 提案（Issue #11）。チームで調整してよい
+# 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる。段階の名前と区切りは #10 の SCORE_LEVELS
+# 段階の数を変えるときは、SUGGEST_BY_LEVEL に段階を、SUGGEST_TEXT に種類を足すだけでよい
+SUGGEST_BY_LEVEL = {          # 疲れの段階（#10 の SCORE_LEVELS と同じ名前）→ 提案の種類
+    "calm": "deep",                # 元気 → 深く考える
+    "slightly_tired": "think",     # 少し疲れ → 考える・まとめる
+    "tired": "hands_on",           # 疲れ → 手を動かす
+    "very_tired": "tidy",          # かなり疲れ → 片付ける
+    "exhausted": "rest",           # 限界 → 休む
+}
+SUGGEST_TEXT = {              # 画面に出す言葉と例
+    "deep": {"title": "深く考える作業", "detail": "頭がいちばん冴えている今は、難しいことや新しいことに向いています",
+             "examples": ["レポートの構成を考える", "難しい問題を解く", "新しいことを学ぶ"]},
+    "think": {"title": "考える・まとめる作業", "detail": "落ち着いて考えられる状態です。書く・まとめる作業がはかどります",
+              "examples": ["考察を書く", "資料の文章をまとめる", "調べたことを整理する"]},
+    "hands_on": {"title": "手を動かす作業", "detail": "決まった手順で進められる作業がはかどる状態です",
+                 "examples": ["図やグラフを作る", "コードを書き写す・直す", "資料の見た目を整える"]},
+    "tidy": {"title": "片付ける作業", "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
+             "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"]},
+    "rest": {"title": "休む", "detail": "かなり疲れています。少し画面から離れましょう",
+             "examples": ["5分目を閉じる", "水を飲む", "少し歩く"]},
+}
+SUGGEST_HOLD_MIN = 10         # 一度出した提案は、この分数は変えない（「休む」に変わるときだけはすぐ変える）
+
 # 普段の基準（ベースライン）の計算（Issue #9）
 BASELINE_MIN_DAYS = 1         # 最初の記録からこの日数たつまでは基準を作らない（最初の1〜2日）
 BASELINE_MIN_MINUTES = 120    # 判定保留でない分がこれより少なければ基準を作らない

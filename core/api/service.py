@@ -179,14 +179,19 @@ class Service:
         fn = _optional("suggest", "suggest")
         if fn is None:
             return {"suggestion": None, "level": st["level"]}
-        s = fn(st["level"]) or None
+        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path) or None
         return {"suggestion": s, "level": st["level"]}
 
     def try_suggestion(self, body: dict) -> dict:
         fn = _optional("suggest", "record_try")
         if fn is None:
             raise ApiError(501, "not_ready", "提案の記録（#11）はまだできていません")
-        return {"ok": True, **(fn(self.user_id, body) or {})}
+        try:
+            return {"ok": True, **(fn(self.user_id, body, db_path=self.db.path) or {})}
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from e
+        except LookupError as e:
+            raise ApiError(404, "not_found", str(e)) from e
 
     # ------------------------------------------------------------------
     # 自己申告 POST /self-report
