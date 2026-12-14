@@ -1,4 +1,4 @@
-"""本体を起動する入り口。今は記録と Supabase への送信（API・メニューバーはあとで足す）。
+"""本体を起動する入り口。記録、Supabase への送信、API（http://127.0.0.1:8765）を一緒に動かす（メニューバーは別のプログラム）。
 
 使い方（リポジトリのいちばん上のフォルダで、仮想環境に入ってから）:
     python -m core.main            記録を始める（Ctrl+C で終わる）
@@ -46,6 +46,7 @@ def run() -> None:
     from core.logger.recorder import Recorder
     from core.logger.self_report import SelfReportPrompter
     from core.logger.session import SleepWatcher
+    from core.api.server import ApiServer
     from core.sync.supabase_sync import Syncer
 
     if not has_input_monitoring_permission(ask=True):
@@ -62,6 +63,7 @@ def run() -> None:
     apps = AppSwitchWatcher(recorder)
     sleep = SleepWatcher(recorder)
     syncer = Syncer(db)
+    api = ApiServer(db)
     prompter = SelfReportPrompter(db, is_active=lambda: recorder.active)
 
     try:
@@ -72,6 +74,7 @@ def run() -> None:
     apps.start()
     sleep.start()
     syncer.start()
+    api.start()
     prompter.start()
     log.info("記録中です。DB: %s  一時停止: python -m core.main pause  終了: Ctrl+C", config.DB_PATH)
 
@@ -79,6 +82,7 @@ def run() -> None:
     try:
         AppHelper.runConsoleEventLoop(installInterrupt=True)
     finally:
+        api.stop()
         prompter.stop()
         syncer.stop()
         sleep.stop()

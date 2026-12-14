@@ -1,0 +1,153 @@
+"""API が返すデータのテスト（Issue #12）。FastAPI を使わずに core/api/service.py を確かめる。
+
+    python -m unittest discover -s tests
+"""
+
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from core import config
+from core.api.service import LEVELS, METRICS, ApiError, Service, run_pipeline
+from core.storage.db import Database
+
+T0 = 1_765_000_000_000
+
+
+def fake_module(name, **funcs):
+    """core.analysis.<name> を、テストの間だけ偽物に差し替える。"""
+    mod = types.ModuleType(f"core.analysis.{name}")
+    for k, v in funcs.items():
+        setattr(mod, k, v)
+    return mock.patch.dict(sys.modules, {f"core.analysis.{name}": mod})
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self.tmp.name)
+        self.flag = mock.patch.object(config, "PAUSE_FLAG_PATH", tmp / "PAUSED")
+        self.flag.start()
+        self.db = Database(user_id="test", path=tmp / "t.db")
+        self.svc = Service(self.db)
+
+    def tearDown(self):
+        self.flag.stop()
+        self.db.close()
+        self.tmp.cleanup()
+
+    def assertJson(self, obj):
+        json.dumps(obj)   # JSON にできること
+
+    # --- 計算がまだないとき -------------------------------------------
+    def test_before_score_exists(self):
+        with fake_module("score"):
+            st = self.svc.status()
+        self.assertJson(st)
+        self.assertIsNone(st["score"])
+        self.assertFalse(st["baseline_ready"])
+        self.assertTrue(st["recording"])
+        with fake_module("score"):
+            self.assertEqual(self.svc.history(), [])
+            self.assertEqual(self.svc.suggestion(), {"suggestion": None, "level": None})
+
+    # --- スコアがあるとき ---------------------------------------------
+    def test_status_with_score(self):
+        latest = {"minute_ms": T0, "score": 6.2, "level": "tired", "reason": "普段より打ち間違いが多め",
+                  "top_metric": "delete_rate", "pending": False, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid: latest):
+            st = self.svc.status()
+        self.assertJson(st)
+        self.assertEqual(st["score"], 6.2)
+        self.assertEqual(st["level"], "tired")
+        self.assertIn(st["level"], LEVELS)
+        self.assertEqual(st["updated_ms"], T0)
+
+    def test_pending_hides_score(self):
+        latest = {"minute_ms": T0, "score": 6.2, "level": "tired", "pending": True, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid: latest):
+            st = self.svc.status()
+        self.assertIsNone(st["score"])
+        self.assertIsNone(st["level"])
+        self.assertTrue(st["pending"])
+
+    def test_score_error_does_not_break_api(self):
+        def boom(uid):
+            raise RuntimeError("計算のバグ")
+        with fake_module("score", get_latest_score=boom), self.assertLogs("core.api.service", "ERROR"):
+            st = self.svc.status()
+        self.assertIsNone(st["score"])
+
+    def test_history(self):
+        rows = [{"minute_ms": T0, "score": float("nan"), "level": None, "pending": 1},
+                {"minute_ms": T0 + 60_000, "score": 4.0, "level": "slightly_tired", "pending": 0}]
+        with fake_module("score", get_scores=lambda uid, a, b: rows):
+            h = self.svc.history(T0 - 1, T0 + 120_000)
+        self.assertJson(h)
+        self.assertIsNone(h[0]["score"])         # NaN は null
+        self.assertEqual(h[1]["score"], 4.0)
+        with self.assertRaises(ApiError):
+            self.svc.history(T0, T0)
+
+    # --- ものさし ------------------------------------------------------
+    def test_metrics(self):
+        self.db._conn.execute(
+            "INSERT INTO features_1min (user_id, minute_ms, active_ms, n_keys, delete_rate, iki_median_ms, iki_iqr_ms,"
+            " hold_median_ms, long_pause_count, app_switch_count, pending) VALUES ('test', ?, 900000, 300, 0.12, 250, 80, 95, 3, 2, 0)",
+            (T0,),
+        )
+        base = {"delete_rate": {"median": 0.08, "mad": 0.02}, "iki_median_ms": {"median": 240, "mad": 20}}
+        with fake_module("baseline", get_baseline=lambda uid: base):
+            m = self.svc.metrics()
+        self.assertJson(m)
+        self.assertTrue(m["baseline_ready"])
+        self.assertEqual([x["metric"] for x in m["metrics"]], list(METRICS))
+        d = m["metrics"][0]
+        self.assertEqual(d["value"], 0.12)
+        self.assertAlmostEqual(d["z"], 2.0)
+        self.assertAlmostEqual(d["low"], 0.06)
+        self.assertIsNone(m["metrics"][2]["z"])   # 基準がない指標は z なし
+
+    # --- 自己申告 ------------------------------------------------------
+    def test_self_report(self):
+        r = self.svc.self_report({"prompt_ms": T0, "response": "answered", "level": 7, "answer_ms": T0 + 5000})
+        self.assertTrue(r["ok"])
+        self.svc.self_report({"prompt_ms": T0 + 1, "response": "ignored"})
+        rows = self.db.between("self_reports", 0, T0 * 2)
+        self.assertEqual([(x["level"], x["response"]) for x in rows], [(7, "answered"), (None, "ignored")])
+        for bad in ({"prompt_ms": T0, "response": "answered", "level": 0},
+                    {"prompt_ms": T0, "response": "answered", "level": 10},
+                    {"prompt_ms": T0, "response": "answered"},
+                    {"prompt_ms": T0, "response": "later"},
+                    {"response": "ignored"}):
+            with self.assertRaises(ApiError, msg=bad):
+                self.svc.self_report(bad)
+
+    # --- 一時停止 ------------------------------------------------------
+    def test_pause_resume(self):
+        self.assertEqual(self.svc.pause(), {"ok": True, "recording": False})
+        self.assertFalse(self.svc.status()["recording"])
+        self.assertEqual(self.svc.resume(), {"ok": True, "recording": True})
+        self.assertTrue(Service.recording())
+
+    # --- 生ログ --------------------------------------------------------
+    def test_recent_logs_have_no_characters(self):
+        self.db.add_key_presses([(T0, T0 + 80, "char"), (T0 + 100, T0 + 160, "backspace")])
+        logs = self.svc.recent_logs(10)
+        self.assertEqual(set(logs[0]), {"down_ms", "up_ms", "key_detail"})
+        self.assertEqual(logs[0]["key_detail"], "backspace")   # 新しい順
+
+    # --- 1分ごとの計算 -------------------------------------------------
+    def test_pipeline_computes_features(self):
+        self.db.add_key_presses([(T0 + i * 200, T0 + i * 200 + 80, "char") for i in range(150)])
+        done = run_pipeline(self.db, now=T0 + 60_000)
+        self.assertGreaterEqual(done.get("features", 0), 1)
+        self.assertIsNotNone(self.svc._latest_features())
+
+
+if __name__ == "__main__":
+    unittest.main()
