@@ -9,7 +9,7 @@
 - 疲れ（0〜1）は作業を続けるほど上がり、休憩で下がる。14時ごろに少し上がる（昼のあとの眠気）
   疲れが大きいほど：キー間隔が長くばらつく、押している時間が長い、デリートが増える、
   手が止まる時間が増える、アプリの切り替えが増える、マウスがぶれる
-- 自己申告（1〜9）も1時間ごとに入れる（疲れ＋ゆらぎ。ときどき「反応なし」）
+- 自己申告（頭の疲れ 0〜100）も1時間ごとに入れる（疲れ＋ゆらぎ。ときどき「反応なし」）
 - 答え合わせ用に、分ごとの本当の疲れを data/dummy_truth.csv に書く
 
 使い方:
@@ -257,8 +257,8 @@ def main() -> None:
                 if rng.random() < 0.12 + 0.1 * f:
                     db.add_ignored_report(prompt_ms=t)
                 else:
-                    level = max(1, min(9, round(1 + 8 * f + rng.gauss(0, 0.8))))
-                    db.add_answered_report(prompt_ms=t, level=level, answer_ms=t + int(rng.uniform(2, 25) * 1000))
+                    fatigue = max(0, min(100, round(100 * f + rng.gauss(0, 10))))
+                    db.add_answered_report(prompt_ms=t, fatigue=fatigue, answer_ms=t + int(rng.uniform(2, 25) * 1000))
             t += int(rng.uniform(55, 65) * MIN_MS)
 
         for m_dt, f, working in plan.minutes:

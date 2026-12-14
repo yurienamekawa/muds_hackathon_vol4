@@ -91,11 +91,27 @@ class Database:
         """テーブルがなければ作る。送信の管理の行も用意する。"""
         with self._lock:
             self._drop_old_feature_tables()
+            old_seq = self._drop_old_self_reports()
             self._conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+            if old_seq:
+                # 番号は前の続きから振る（Supabase に送った番号とぶつからないように）
+                self._conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('self_reports', ?)", (old_seq,))
             self._conn.executemany(
                 "INSERT OR IGNORE INTO sync_state (user_id, table_name) VALUES (?, ?)",
                 [(self.user_id, t) for t in APPEND_ONLY_TABLES],
             )
+
+    def _drop_old_self_reports(self) -> int:
+        """self_reports が古い形（1〜9 の level 列）なら消して作り直す。前の番号の最後を返す（なければ 0）。
+
+        自己申告を 0〜100（fatigue）に変えたので、1〜9 の値は比べられない。チームで決めて消す（#5）。
+        """
+        cols = [r[1] for r in self._conn.execute("PRAGMA table_info(self_reports)")]
+        if not cols or "fatigue" in cols:
+            return 0
+        row = self._conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'self_reports'").fetchone()
+        self._conn.execute("DROP TABLE self_reports")   # 索引とトリガーも一緒に消える
+        return int(row[0]) if row else 0
 
     def _drop_old_feature_tables(self) -> None:
         """features_1min が古い形（continuous_min の列がない）なら、features_1min と baseline を消して作り直す。
@@ -201,21 +217,21 @@ class Database:
     # ------------------------------------------------------------------
     # self_reports
     # ------------------------------------------------------------------
-    def add_answered_report(self, prompt_ms: int, level: int, answer_ms: int | None = None) -> int:
+    def add_answered_report(self, prompt_ms: int, fatigue: int, answer_ms: int | None = None) -> int:
         """通知で聞いて、答えてもらえたとき。"""
-        if not isinstance(level, int) or not 1 <= level <= 9:
-            raise ValueError("level は 1〜9 の整数にしてください")
+        if not isinstance(fatigue, int) or isinstance(fatigue, bool) or not 0 <= fatigue <= 100:
+            raise ValueError("fatigue は 0〜100 の整数にしてください")
         return self._insert("self_reports", {
             "prompt_ms": prompt_ms,
             "answer_ms": answer_ms if answer_ms is not None else now_ms(),
-            "level": level,
+            "fatigue": fatigue,
             "response": "answered",
         })
 
     def add_ignored_report(self, prompt_ms: int) -> int:
         """通知で聞いたけど、反応がなく自動で閉じたとき。"""
         return self._insert("self_reports", {
-            "prompt_ms": prompt_ms, "answer_ms": None, "level": None, "response": "ignored",
+            "prompt_ms": prompt_ms, "answer_ms": None, "fatigue": None, "response": "ignored",
         })
 
     # ------------------------------------------------------------------
@@ -414,7 +430,7 @@ if __name__ == "__main__":
         sid = db.start_session("builtin", start_ms=t)
         db.add_key_press(t + 10, t + 90, "char")
         db.add_key_presses([(t + 100, t + 170, "backspace"), (t + 200, None, "enter")])
-        db.add_answered_report(prompt_ms=t + 300, level=6, answer_ms=t + 400)
+        db.add_answered_report(prompt_ms=t + 300, fatigue=60, answer_ms=t + 400)
         db.add_ignored_report(prompt_ms=t + 450)
         gid = db.start_gap("sleep", start_ms=t + 500)
         db.end_gap(gid, end_ms=t + 900)
@@ -432,7 +448,8 @@ if __name__ == "__main__":
         print("テーブル:", ", ".join(db.tables()))
         print("足りないテーブル:", missing or "なし")
         for table in TIME_COLUMNS:
-            print(f"  {table}: {db.count(table)}行  最新 → {db.recent(table, 1)[0]}")
+            latest = db.recent(table, 1)
+        print(f"  {table}: {db.count(table)}行  最新 → {latest[0] if latest else '（計算で作る表なので空）'}")
 
         unsent = db.unsynced_rows("key_presses")
         db.mark_synced("key_presses", unsent)

@@ -197,11 +197,11 @@ class Service:
         if not isinstance(prompt_ms, int):
             raise ApiError(400, "bad_request", "prompt_ms（聞いた時刻、UTCミリ秒）を入れてください")
         if response == "answered":
-            level = body.get("level")
-            if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 9:
-                raise ApiError(400, "bad_request", "level は 1〜9 の整数にしてください")
+            fatigue = body.get("fatigue")
+            if not isinstance(fatigue, int) or isinstance(fatigue, bool) or not 0 <= fatigue <= 100:
+                raise ApiError(400, "bad_request", "fatigue は 0〜100 の整数にしてください")
             answer_ms = body.get("answer_ms")
-            rid = self.db.add_answered_report(prompt_ms=prompt_ms, level=level,
+            rid = self.db.add_answered_report(prompt_ms=prompt_ms, fatigue=fatigue,
                                               answer_ms=answer_ms if isinstance(answer_ms, int) else None)
         elif response == "ignored":
             rid = self.db.add_ignored_report(prompt_ms=prompt_ms)

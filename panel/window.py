@@ -1,1 +1,1 @@
-"""pywebview で http://127.0.0.1:8765/ui/ を開く。"""
+"""（使わない）パネルはメニューバーのポップオーバーに出す（menubar/app.py）。自己申告のウィンドウは panel/self_report_window.py。"""
