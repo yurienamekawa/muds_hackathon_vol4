@@ -64,3 +64,9 @@ MIN_KEYS_PER_WINDOW = 100     # 窓の中の打鍵がこれより少なければ
 # Supabase への送信
 SYNC_INTERVAL_S = 300         # 送る間隔（秒）。記録中は、起動直後とこの間隔ごとに送る
 SYNC_BATCH_SIZE = 1000        # 1回に送る行数（テーブルごと）
+
+# 自己申告のかんたん版（Issue #5）。間隔は .env の SELF_REPORT_INTERVAL_MIN で変えられる（試すときは 2 などにする）
+SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "60"))   # 聞く間隔（分）
+SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（50〜70分）
+SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
+SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
