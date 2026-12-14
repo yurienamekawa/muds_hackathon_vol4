@@ -2,7 +2,6 @@
 # 新しいライブラリを足すときは、バージョンつきで書いて、2人に知らせる
 
 # 記録（キーとマウス、アプリの切り替え、スリープの検出）
-pynput==1.8.2
 pyobjc-core==13.1
 pyobjc-framework-Cocoa==13.1
 pyobjc-framework-Quartz==13.1

@@ -156,16 +156,16 @@ class Recorder:
             buf, self._buf = self._buf, {k: [] for k in self._buf}
         written = {k: len(v) for k, v in buf.items()}
         try:
-            self.db.add_key_presses(buf["keys"])
-            self.db.add_mouse_moves(buf["moves"])
-            for ts, button in buf["clicks"]:
-                self.db.add_mouse_click(button, ts_ms=ts)
-            for ts, dx, dy in buf["scrolls"]:
-                self.db.add_mouse_scroll(dx, dy, ts_ms=ts)
-            for ts, name in buf["apps"]:
-                self.db.add_app_switch(name, ts_ms=ts)
+            # 全部を1回の書き込みでまとめて保存する（全部入るか、全部入らないか）
+            self.db.add_records(
+                key_presses=buf["keys"],
+                mouse_moves=buf["moves"],
+                mouse_clicks=buf["clicks"],
+                mouse_scrolls=buf["scrolls"],
+                app_switches=buf["apps"],
+            )
         except Exception:
-            # 書けなかった分は次の回にもう一度（途中まで書けていると重複するので、ログで気づけるようにする）
+            # 何も書かれていない状態に戻っているので、全部を次の回にもう一度書く（二重にはならない）
             log.exception("SQLite への書き込みに失敗しました。次の回にもう一度書きます")
             with self._lock:
                 for k, rows in buf.items():
