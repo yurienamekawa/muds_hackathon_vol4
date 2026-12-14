@@ -1,152 +1,136 @@
-# APIの約束（たたき台 v0.1）
+# APIの約束（v0.2）
 
-本体（core/api/server.py）とメニューバー・パネルの間のやりとりの約束です。
-指標の名前や数は、ゆりえの「何を記録するか」が決まったら更新します（※仮 と書いてあるところ）。
+本体（core/api/server.py）と、メニューバー（#13）・パネル（#15〜#17）の間のやりとりの約束です。
+変えるときは1人に確認してもらう（共通の部分なので）。
+
+v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の4段階に、自己申告を 1〜9・answered／ignored に、
+作業の登録（/tasks）はなし（#11「ToDoは入力させない」）、ものさし用の `/metrics` を追加。
 
 ## 共通ルール
-
 - 接続先：`http://127.0.0.1:8765`（パソコンの中だけ。外からはつながらない）
-- パネルの画面は FastAPI から配信する：pywebview は `http://127.0.0.1:8765/ui/` を開く
-  - 画面とAPIが同じ場所になるので、CORS の設定がいらない
-- データの形：JSON
-- キーの名前：snake_case（例：`updated_at`）
-- 時刻：UTC のミリ秒の数字（例：`1765608000000`）。表示するときに画面側で日本時間に直す
+- パネルの画面は FastAPI から配信する：pywebview は `http://127.0.0.1:8765/ui/` を開く（同じ場所なので CORS の設定はいらない）
+- データの形：JSON。キーは snake_case
+- 時刻：UTC のミリ秒の整数で、名前に `_ms` をつける（例：`updated_ms: 1765608000000`）。日本時間に直すのは画面側
+- 値がないときは `null`（まだ計算できていない、判定保留など）
 - エラーのとき：HTTP のステータスコード＋次の形
   ```json
-  { "error": { "code": "not_found", "message": "作業が見つかりません" } }
+  { "error": { "code": "bad_request", "message": "level は 1〜9 の整数にしてください" } }
   ```
-- 画面側からのAPIの呼び出しは、すべて `panel/web/js/api.js` にまとめる
+- 画面側からの呼び出しは、すべて `panel/web/js/api.js` にまとめる
+- 動いているAPIの一覧と試し打ちは `http://127.0.0.1:8765/docs`
 
-## 疲れの段階（モックに合わせた仮の区切り）
-
-| level | 表示 | スコア |
+## 疲れの段階（level）
+| level | 画面の言葉（例） | 提案（#11） |
 |---|---|---|
-| 0 | 元気 | 0〜30 |
-| 1 | ふつう | 30〜55 |
-| 2 | 疲れ気味 | 55〜75 |
-| 3 | 限界・休もう | 75〜100 |
+| `calm` | 元気 | 考える |
+| `slightly_tired` | 少し疲れ | 手を動かす |
+| `tired` | 疲れ | 片付ける |
+| `exhausted` | 限界 | 休む |
+
+日本語は画面で出す。スコアと段階の区切りは #10（docs/score.md）で決める。
 
 ---
 
 ## 1. 今の状態　`GET /status`
-
 メニューバーは1分ごと、パネルは開いている間30秒ごとに呼ぶ。
-
-返すもの
 ```json
 {
-  "score": 62,
-  "level": 2,
-  "level_label": "疲れ気味",
-  "window_minutes": 15,
-  "updated_at": 1765608000000,
+  "score": 6.2,
+  "level": "tired",
+  "reason": "普段より打ち間違いが多め",
+  "top_metric": "delete_rate",
+  "pending": false,
   "baseline_ready": true,
-  "recording": true,
-  "demo_mode": false,
-  "deviations": [
-    { "metric": "backspace_rate", "label": "デリート率", "ratio": 1.38, "status": "high", "text": "+38% 普段より多い" },
-    { "metric": "iki_sd", "label": "打鍵間隔のばらつき", "ratio": 1.24, "status": "high", "text": "+24%" },
-    { "metric": "pause_time", "label": "手が止まる時間", "ratio": 1.02, "status": "normal", "text": "ほぼ普段どおり" }
+  "updated_ms": 1765608000000,
+  "recording": true
+}
+```
+- `baseline_ready: false`：普段の基準がまだない（最初の1〜2日）。画面は「普段のあなたを覚えています」
+- `pending: true`：打鍵が少なくて判定保留。`score`、`level`、`reason`、`top_metric` は `null`
+- `recording: false`：一時停止中
+- `top_metric` は 3. の `metric` のどれか
+
+## 2. スコアの推移　`GET /history?from_ms=...&to_ms=...`
+省略すると直近24時間。今日のグラフに使う。
+```json
+[
+  { "minute_ms": 1765607940000, "score": 5.8, "level": "slightly_tired", "pending": false },
+  { "minute_ms": 1765608000000, "score": null, "level": null, "pending": true }
+]
+```
+
+## 3. ものさし　`GET /metrics`
+指標ごとの、今の値と本人の普段の範囲（#17 の画面用）。
+```json
+{
+  "minute_ms": 1765608000000,
+  "pending": false,
+  "baseline_ready": true,
+  "metrics": [
+    { "metric": "delete_rate", "value": 0.12, "median": 0.08, "mad": 0.02, "low": 0.06, "high": 0.10, "z": 2.0 },
+    { "metric": "iki_median_ms", "value": 250, "median": 240, "mad": 20, "low": 220, "high": 260, "z": 0.5 }
   ]
 }
 ```
-- `baseline_ready` が `false` のとき（最初の数日）：`score` は `null`、画面は「普段のあなたを覚えています」と表示
-- `deviations` の `metric` の種類は ※仮（ゆりえの決定待ち）
-- `status`：`high`（普段より悪い）／`normal`／`low`（普段より良い）
+- `metric`：`delete_rate`、`iki_median_ms`、`iki_iqr_ms`、`hold_median_ms`、`long_pause_count`、`app_switch_count`（docs/score.md の features_1min の列）
+- `low`〜`high`：普段の範囲（中央値 ± MAD）。ものさしの帯に使う
+- `z`：普段からのズレ（（今の値 − 中央値）÷ MAD）。基準がない指標は `null`
+- 画面の言葉の例（#17）：delete_rate → 打ち間違い、iki_iqr_ms → リズムの乱れ
 
-## 2. 作業の提案　`GET /suggestion`
-
-返すもの
+## 4. 提案　`GET /suggestion`
 ```json
 {
-  "task": { "id": 3, "title": "統計レポートの図のキャプションを整える", "weight": "light", "due_at": 1765700000000 },
-  "message": "軽めの作業がはかどる状態です。考察の執筆は休憩のあとがおすすめ。",
-  "rest_recommended": false,
-  "available_minutes": 40
+  "level": "tired",
+  "suggestion": { "id": 12, "kind": "tidy", "title": "片付ける", "detail": "メールの返信、ファイルの整理など" }
 }
 ```
-- 限界のとき：`task` は `null`、`rest_recommended` は `true`
-- `available_minutes`：次の予定までの残り時間。カレンダー連携（拡張）までは `null`
+- `kind`：`think`／`hands_on`／`tidy`／`rest`
+- スコアが出ていないとき（判定保留、基準がまだない）は `"suggestion": null`
 
-## 3. 作業
+### 「やってみる」を押した　`POST /suggestion/try`
+送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true }`（#11 ができるまでは 501 `not_ready`）
 
-### 一覧　`GET /tasks`
+## 5. 自己申告　`POST /self-report`
+通知で聞いて、答えた／反応がなかったときに送る（#5）。
+```json
+{ "prompt_ms": 1765608000000, "response": "answered", "level": 7, "answer_ms": 1765608004500 }
+```
+```json
+{ "prompt_ms": 1765608000000, "response": "ignored" }
+```
+- `level`：1（すっきり）〜9（限界）の整数。`answered` のときだけ必須
+- `response`：`answered`（答えた）／`ignored`（反応がなく自動で閉じた）
+- 返すもの：`{ "ok": true, "id": 12 }`
+
+## 6. 生ログ（何を記録しているかの説明用）　`GET /logs/recent?limit=50`
+新しい順。打った文字は返さない（そもそも保存していない）。
 ```json
 [
-  { "id": 3, "title": "統計レポートの図のキャプションを整える", "weight": "light", "due_at": 1765700000000, "source": "manual", "status": "todo" }
-]
-```
-- `weight`：`heavy`（重い）／`normal`（ふつう）／`light`（軽い）
-- `source`：`manual`（手で登録）／`classroom`（拡張）
-- `status`：`todo`（未着手）／`doing`（作業中）／`done`（完了）
-
-### 登録　`POST /tasks`
-送るもの
-```json
-{ "title": "考察を書く", "weight": "heavy", "due_at": null }
-```
-返すもの：登録した作業（一覧の1件と同じ形）
-
-### 変更　`PATCH /tasks/{id}`
-送るもの（変える項目だけ）
-```json
-{ "status": "done" }
-```
-
-### 削除　`DELETE /tasks/{id}`
-返すもの：`{ "ok": true }`
-
-## 4. 自己申告　`POST /self-report`
-
-送るもの
-```json
-{ "level": 3, "prompted": true }
-```
-- `level`：1 元気／2 ふつう／3 やや疲れ／4 限界
-- `prompted`：通知で聞かれて答えたら `true`、自分から押したら `false`
-
-返すもの：`{ "ok": true, "id": 12 }`
-
-## 5. 生ログ（プライバシーの説明用）　`GET /logs/recent?limit=50`
-
-返すもの
-```json
-[
-  { "ts": 1765608000123, "action": "down", "key_category": "char" },
-  { "ts": 1765608000201, "action": "up", "key_category": "char" },
-  { "ts": 1765608000950, "action": "down", "key_category": "backspace" }
-]
-```
-- 文字そのものは返さない（そもそも保存していない）
-- `key_category` の種類は ※仮（ゆりえの決定待ち）
-
-## 6. スコアの推移（グラフ・振り返り用）　`GET /history?from=...&to=...`
-
-- `from` / `to`：UTC のミリ秒
-
-返すもの
-```json
-[
-  { "ts": 1765607940000, "score": 58, "level": 2 },
-  { "ts": 1765608000000, "score": 62, "level": 2 }
+  { "down_ms": 1765608000950, "up_ms": 1765608001020, "key_detail": "backspace" },
+  { "down_ms": 1765608000123, "up_ms": 1765608000201, "key_detail": "char" }
 ]
 ```
 
 ## 7. 記録の一時停止
-
 - `POST /recording/pause` → `{ "ok": true, "recording": false }`
 - `POST /recording/resume` → `{ "ok": true, "recording": true }`
 
-## 8. デモの早送り再生
-
-- `POST /demo/start`　送るもの：`{ "user_id": "...", "date": "2026-12-16", "speed": 60 }`
-- `POST /demo/stop`
-- デモ中も `/status` と `/suggestion` は同じ形で返す（`demo_mode` が `true` になるだけ）ので、画面側は何も変えなくていい
-
 ---
 
-## 未決のこと
+## 計算とのつなぎ（API の中の話）
+API は計算の中身を持たず、次の関数を呼ぶだけ。まだない関数は「まだない」として扱い、API は落ちない。
 
-- `deviations` の `metric` と `key_category` の種類（ゆりえの決定待ち）
-- 疲れの段階の区切り（検証のあとに見直す）
+| 関数 | 担当 | API で使うところ |
+|---|---|---|
+| `features.compute_features(user_id, start_ms, end_ms, db_path)` ／ `save_features(df, db_path)` | #8 | 1分ごとの計算 |
+| `baseline.get_baseline(user_id) -> {metric: {"median", "mad"}} \| None` | #9 | `/metrics` |
+| `score.update_scores(user_id, now_ms)` | #10 | 1分ごとの計算（scores テーブルを更新） |
+| `score.get_latest_score(user_id) -> dict` | #10 | `/status`（キー：`minute_ms`、`score`、`level`、`reason`、`top_metric`、`pending`、`baseline_ready`） |
+| `score.get_scores(user_id, from_ms, to_ms) -> list[dict] \| DataFrame` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
+| `suggest.suggest(level) -> {"id"?, "kind", "title", "detail"}` | #11 | `/suggestion` |
+| `suggest.record_try(user_id, body)` | #11 | `/suggestion/try` |
+
+## 未決のこと
+- スコアの幅（0〜9 か 0〜100 か）と4段階の区切り（#10 で決める）
+- デモの早送り再生の API（やるなら足す）
 - `/status` を呼ぶ間隔（電池の減りを見て調整）
