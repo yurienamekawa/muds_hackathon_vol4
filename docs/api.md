@@ -14,7 +14,7 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の4段
 - 値がないときは `null`（まだ計算できていない、判定保留など）
 - エラーのとき：HTTP のステータスコード＋次の形
   ```json
-  { "error": { "code": "bad_request", "message": "level は 1〜9 の整数にしてください" } }
+  { "error": { "code": "bad_request", "message": "fatigue は 0〜100 の整数にしてください" } }
   ```
 - 画面側からの呼び出しは、すべて `panel/web/js/api.js` にまとめる
 - 動いているAPIの一覧と試し打ちは `http://127.0.0.1:8765/docs`
@@ -91,14 +91,14 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の4段
 送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true }`（#11 ができるまでは 501 `not_ready`）
 
 ## 5. 自己申告　`POST /self-report`
-通知で聞いて、答えた／反応がなかったときに送る（#5）。
+「今、どれくらい頭が疲れていますか」を 0〜100 のバー（VAS）で聞き、答えた／反応がなかったときに送る（#5）。
 ```json
-{ "prompt_ms": 1765608000000, "response": "answered", "level": 7, "answer_ms": 1765608004500 }
+{ "prompt_ms": 1765608000000, "response": "answered", "fatigue": 63, "answer_ms": 1765608004500 }
 ```
 ```json
 { "prompt_ms": 1765608000000, "response": "ignored" }
 ```
-- `level`：1（すっきり）〜9（限界）の整数。`answered` のときだけ必須
+- `fatigue`：0（まったく疲れていない）〜100（これ以上ないほど疲れている）の整数。`answered` のときだけ必須
 - `response`：`answered`（答えた）／`ignored`（反応がなく自動で閉じた）
 - 返すもの：`{ "ok": true, "id": 12 }`
 

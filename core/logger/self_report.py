@@ -1,11 +1,13 @@
 """自己申告のかんたん版（Issue #5）。
 
-ゆめかのバーの画面（#5 の本番）ができるまでの間、Mac にもともとある選択のウィンドウで「今の疲れ」を聞く。
-保存の形は本番と同じ（self_reports）なので、画面を替えてもデータはそのまま続けて使える。
+ゆめかのバーの画面（#5 の本番）ができるまでの間、Mac にもともとある選択のウィンドウで
+「今、どれくらい頭が疲れていますか」を 0〜100（10きざみ）で聞く。
+本番は 0〜100 のバー（VAS。数字なし・つまみの初期位置なし・きざまない）。
+保存の形は本番と同じ（self_reports の fatigue 0〜100）なので、画面を替えてもデータはそのまま続けて使える。
 
 - 作業中に、だいたい1時間おき（50〜70分の間でランダム）に聞く
 - 一時停止中・スリープ中・直近3分に操作がないときは出さずに待ち、操作が戻ってから出す
-- 1（すっきり）〜9（限界）から選ぶ → answered
+- 0（まったく疲れていない）〜100（これ以上ないほど疲れている）から選ぶ → answered
 - 「キャンセル」か、2分放っておいて自動で閉じた → ignored
 
 試すとき:
@@ -26,8 +28,9 @@ from core.storage.db import Database, now_ms
 
 log = logging.getLogger(__name__)
 
-# 目盛りの言葉（#5：すっきり／ふつう／疲れ／限界）
-CHOICES = ["1 すっきり", "2", "3", "4", "5 ふつう", "6", "7 疲れ", "8", "9 限界"]
+# 選択肢（0〜100 を10きざみ。両端だけ言葉をつける）
+QUESTION = "今、どれくらい頭が疲れていますか"
+CHOICES = ["0 まったく疲れていない"] + [str(v) for v in range(10, 100, 10)] + ["100 これ以上ないほど疲れている"]
 CHECK_INTERVAL_S = 15     # 聞く時刻になったか・操作が戻ったかを確かめる間隔
 
 
@@ -36,7 +39,7 @@ def _script() -> str:
     return (
         'tell me to activate\n'
         f'set r to choose from list {{{items}}} with title "今の疲れ" '
-        'with prompt "今の疲れに一番近いものを選んでください" '
+        f'with prompt "{QUESTION}" '
         'OK button name "答える" cancel button name "キャンセル"\n'
         'if r is false then return "cancel"\n'
         'return item 1 of r'
@@ -44,7 +47,7 @@ def _script() -> str:
 
 
 def ask_with_dialog(timeout_s: int | None = None) -> int | None:
-    """Mac の選択ウィンドウで聞く。選んだ 1〜9 を返す。キャンセル・時間切れは None。"""
+    """Mac の選択ウィンドウで聞く。選んだ 0〜100 を返す。キャンセル・時間切れは None。"""
     timeout_s = timeout_s or config.SELF_REPORT_TIMEOUT_S
     try:
         out = subprocess.run(
@@ -57,11 +60,11 @@ def ask_with_dialog(timeout_s: int | None = None) -> int | None:
     if out.returncode != 0 or not answer or answer == "cancel":
         return None
     try:
-        level = int(answer.split()[0])
+        fatigue = int(answer.split()[0])
     except ValueError:
         log.warning("自己申告の答えが読めませんでした: %r", answer)
         return None
-    return level if 1 <= level <= 9 else None
+    return fatigue if 0 <= fatigue <= 100 else None
 
 
 def system_idle_seconds() -> float:
@@ -85,14 +88,14 @@ def ask_and_save(db: Database, ask: Callable[[], int | None] = ask_with_dialog,
                  clock: Callable[[], int] = now_ms) -> dict:
     """聞いて、self_reports に保存する。保存した内容を返す。"""
     prompt_ms = clock()
-    level = ask()
-    if level is None:
+    fatigue = ask()
+    if fatigue is None:
         rid = db.add_ignored_report(prompt_ms=prompt_ms)
         log.info("自己申告：反応なし（ignored）")
-        return {"id": rid, "response": "ignored", "level": None}
-    rid = db.add_answered_report(prompt_ms=prompt_ms, level=level, answer_ms=clock())
-    log.info("自己申告：%d", level)
-    return {"id": rid, "response": "answered", "level": level}
+        return {"id": rid, "response": "ignored", "fatigue": None}
+    rid = db.add_answered_report(prompt_ms=prompt_ms, fatigue=fatigue, answer_ms=clock())
+    log.info("自己申告：%d", fatigue)
+    return {"id": rid, "response": "answered", "fatigue": fatigue}
 
 
 class SelfReportPrompter:

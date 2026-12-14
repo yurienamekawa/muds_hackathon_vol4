@@ -114,13 +114,16 @@ class ServiceTest(unittest.TestCase):
 
     # --- 自己申告 ------------------------------------------------------
     def test_self_report(self):
-        r = self.svc.self_report({"prompt_ms": T0, "response": "answered", "level": 7, "answer_ms": T0 + 5000})
+        r = self.svc.self_report({"prompt_ms": T0, "response": "answered", "fatigue": 70, "answer_ms": T0 + 5000})
         self.assertTrue(r["ok"])
         self.svc.self_report({"prompt_ms": T0 + 1, "response": "ignored"})
         rows = self.db.between("self_reports", 0, T0 * 2)
-        self.assertEqual([(x["level"], x["response"]) for x in rows], [(7, "answered"), (None, "ignored")])
-        for bad in ({"prompt_ms": T0, "response": "answered", "level": 0},
-                    {"prompt_ms": T0, "response": "answered", "level": 10},
+        self.assertEqual([(x["fatigue"], x["response"]) for x in rows], [(70, "answered"), (None, "ignored")])
+        self.svc.self_report({"prompt_ms": T0 + 2, "response": "answered", "fatigue": 0, "answer_ms": T0 + 3})
+        self.svc.self_report({"prompt_ms": T0 + 4, "response": "answered", "fatigue": 100, "answer_ms": T0 + 5})
+        for bad in ({"prompt_ms": T0, "response": "answered", "fatigue": -1},
+                    {"prompt_ms": T0, "response": "answered", "fatigue": 101},
+                    {"prompt_ms": T0, "response": "answered", "level": 7},
                     {"prompt_ms": T0, "response": "answered"},
                     {"prompt_ms": T0, "response": "later"},
                     {"response": "ignored"}):
