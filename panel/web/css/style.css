@@ -79,13 +79,14 @@ button { font: inherit; cursor: pointer; }
 .self-report { width: 360px; padding: 18px 18px 14px; }
 .fatigue-bar { display: flex; flex-direction: column; gap: 10px; }
 .fatigue-bar__question { margin: 0; font-size: 15px; font-weight: 600; }
-.fatigue-bar__labels { display: flex; justify-content: space-between; color: var(--sub); font-size: 11px; margin-top: -4px; }
+.fatigue-bar__row { display: flex; align-items: center; gap: 10px; }
+.fatigue-bar__end { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
 .fatigue-bar__answer { align-self: flex-end; border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 18px; }
 .fatigue-bar__answer:disabled { background: var(--line); color: var(--sub); cursor: default; }
 .fatigue-bar__hint, .fatigue-bar__done { margin: 0; color: var(--sub); font-size: 11px; text-align: right; }
 
 /* バー本体：目盛りも数字もない、ただの線 */
-.fatigue-bar__range { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 6px 0 0; }
+.fatigue-bar__range { -webkit-appearance: none; appearance: none; flex: 1; height: 28px; background: transparent; margin: 0; }
 .fatigue-bar__range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line); }
 .fatigue-bar__range::-webkit-slider-thumb {
   -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%;

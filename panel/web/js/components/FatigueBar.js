@@ -1,22 +1,21 @@
-// 自己申告のバー（#5）：「今、どれくらい頭が疲れていますか」を 0〜100 で答える（VAS）
-//   ・目盛りなし、数字なし。両端に言葉だけ
+// 自己申告のバー（#5）：「疲れ度合い」を 0〜100 で答える（VAS）
+//   ・目盛りなし。両端に 0 と 100 だけ（つまみが今どこを指しているかの数字は出さない）
 //   ・つまみは左端（0）から始める
 //   ・一度つまみを動かすまで「答える」は押せない（うっかり 0 を防ぐ）
 //   ・保存するのは、つまみの位置を 0〜100 の整数にした値
 import { esc } from "./util.js";
 
-export const QUESTION = "今、どれくらい頭が疲れていますか";
-export const LEFT_LABEL = "まったく疲れていない";
-export const RIGHT_LABEL = "これ以上ないほど疲れている";
+export const QUESTION = "疲れ度合い";
 
 // onAnswer(fatigue) は「答える」を押したときに呼ばれる（Promise を返してよい）
 export function renderFatigueBar(el, onAnswer) {
   el.innerHTML = `
     <p class="fatigue-bar__question">${esc(QUESTION)}</p>
-    <input class="fatigue-bar__range" type="range" min="0" max="100" step="1" value="0"
-           aria-label="${esc(QUESTION)}" aria-valuetext="未回答">
-    <div class="fatigue-bar__labels">
-      <span>${esc(LEFT_LABEL)}</span><span>${esc(RIGHT_LABEL)}</span>
+    <div class="fatigue-bar__row">
+      <span class="fatigue-bar__end">0</span>
+      <input class="fatigue-bar__range" type="range" min="0" max="100" step="1" value="0"
+             aria-label="${esc(QUESTION)}（0〜100）" aria-valuetext="未回答">
+      <span class="fatigue-bar__end">100</span>
     </div>
     <button class="fatigue-bar__answer" type="button" disabled>答える</button>
     <p class="fatigue-bar__hint">つまみを動かすと答えられます</p>
