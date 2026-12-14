@@ -101,6 +101,21 @@ def _click_handler(app: "MenubarApp"):
     return h
 
 
+def notify(title: str, message: str) -> None:
+    """Mac の通知を出す。rumps.notification は設定ファイル（Info.plist）がないと出せないので、osascript で出す。"""
+    import subprocess
+
+    def q(t: str) -> str:
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    log.warning("%s：%s", title, message)
+    try:
+        subprocess.run(["osascript", "-e", f"display notification {q(message)} with title {q('fatigue-log')} subtitle {q(title)}"],
+                       capture_output=True, timeout=5)
+    except Exception:
+        pass
+
+
 class MenubarApp(rumps.App):
     def __init__(self) -> None:
         super().__init__("fatigue-log", title="…", quit_button=None)
@@ -183,7 +198,7 @@ class MenubarApp(rumps.App):
                 "prompt_ms": prompt_ms, "response": "answered", "fatigue": fatigue, "answer_ms": now_ms(),
             })
             if res is None:
-                rumps.notification("fatigue-log", "申告を保存できませんでした", "本体（python -m core.main）が動いているか確かめてください")
+                notify("申告を保存できませんでした", "本体（python -m core.main）が新しいコードで動いているか確かめてください")
 
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
 
