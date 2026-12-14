@@ -6,6 +6,7 @@
     python -m core.main resume     再開する
     python -m core.main status     テーブルごとの行数と、最後に記録した時刻、まだ Supabase に送っていない行数を見る
     python -m core.main sync       まだ送っていない分を、今すぐ Supabase に送る
+    python -m core.main ask        自己申告を今すぐ1回聞く（試すとき）
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ def run() -> None:
     from core.logger.app_switch import AppSwitchWatcher
     from core.logger.input_tap import InputTap, has_input_monitoring_permission
     from core.logger.recorder import Recorder
+    from core.logger.self_report import SelfReportPrompter
     from core.logger.session import SleepWatcher
     from core.api.server import ApiServer
     from core.sync.supabase_sync import Syncer
@@ -62,6 +64,7 @@ def run() -> None:
     sleep = SleepWatcher(recorder)
     syncer = Syncer(db)
     api = ApiServer(db)
+    prompter = SelfReportPrompter(db, is_active=lambda: recorder.active)
 
     try:
         tap.start()
@@ -72,6 +75,7 @@ def run() -> None:
     sleep.start()
     syncer.start()
     api.start()
+    prompter.start()
     log.info("記録中です。DB: %s  一時停止: python -m core.main pause  終了: Ctrl+C", config.DB_PATH)
 
     signal.signal(signal.SIGTERM, lambda *_: AppHelper.stopEventLoop())
@@ -79,6 +83,7 @@ def run() -> None:
         AppHelper.runConsoleEventLoop(installInterrupt=True)
     finally:
         api.stop()
+        prompter.stop()
         syncer.stop()
         sleep.stop()
         apps.stop()
@@ -130,15 +135,26 @@ def sync() -> None:
     print("送った行: " + ", ".join(f"{t} {n}" for t, n in sent.items()))
 
 
+def ask() -> None:
+    if sys.platform != "darwin":
+        sys.exit("自己申告のウィンドウは Mac でだけ出せます")
+    from core.logger.self_report import ask_and_save
+
+    db = _open_db()
+    saved = ask_and_save(db)
+    db.close()
+    print(f"保存しました: {saved}")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     # Supabase との通信1回ごとのログは多すぎるので出さない（失敗は core.sync が出す）
     for name in ("httpx", "httpcore", "hpack"):
         logging.getLogger(name).setLevel(logging.WARNING)
     parser = argparse.ArgumentParser(description="疲労推定の記録")
-    parser.add_argument("command", nargs="?", default="run", choices=["run", "pause", "resume", "status", "sync"])
+    parser.add_argument("command", nargs="?", default="run", choices=["run", "pause", "resume", "status", "sync", "ask"])
     args = parser.parse_args()
-    {"run": run, "pause": pause, "resume": resume, "status": status, "sync": sync}[args.command]()
+    {"run": run, "pause": pause, "resume": resume, "status": status, "sync": sync, "ask": ask}[args.command]()
 
 
 if __name__ == "__main__":

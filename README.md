@@ -51,6 +51,14 @@ OSはMacのみ。新しいライブラリは、バージョンつきで `require
 - メールのユーザーを使わないとき（`USER_ID`・メール・パスワードを全部空）は、初回の起動で匿名サインインして ID が自動で決まり、`data/supabase_session.json` に残る。
   この場合は Supabase の Authentication → Sign In / Providers →「Allow anonymous sign-ins」をオンにしておく
 
+## 自己申告（今の疲れ）
+記録しているあいだ、だいたい1時間おき（50〜70分）に「今の疲れ」を聞くウィンドウが出る。1（すっきり）〜9（限界）から選んで「答える」。
+答えたくないときは「キャンセル」、放っておくと2分で閉じる（どちらも「反応なし」として残る）。
+一時停止中・スリープ中・3分以上操作していないときは出ない。
+
+- 今すぐ1回試す：`python -m core.main ask`
+- 間隔を短くして試す：`.env` に `SELF_REPORT_INTERVAL_MIN=2`（試したら消す）
+
 ## 一時停止と、保存するもの
 一時停止は `python -m core.main pause`、再開は `python -m core.main resume`（止めている間は何も記録せず、止めていた時間だけが残る）。
 
