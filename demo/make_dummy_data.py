@@ -268,10 +268,9 @@ def main() -> None:
 
     db.add_key_presses(gen.keys)
     db.add_mouse_moves(gen.moves)
-    # クリック・スクロール・アプリは1行ずつ書くと遅いので、まとめて書く
-    db._insert_many("mouse_clicks", ("ts_ms", "button"), gen.clicks)
-    db._insert_many("mouse_scrolls", ("ts_ms", "dx", "dy"), gen.scrolls)
-    db._insert_many("app_switches", ("ts_ms", "app_name"), gen.apps)
+    db.add_mouse_clicks(gen.clicks)
+    db.add_mouse_scrolls(gen.scrolls)
+    db.add_app_switches(gen.apps)
 
     truth_path = out.with_name(out.stem + "_truth.csv")
     with truth_path.open("w", newline="", encoding="utf-8") as fp:

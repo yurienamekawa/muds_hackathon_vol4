@@ -114,21 +114,35 @@ class Database:
             cur = self._conn.execute(sql, [self.user_id, *values.values()])
             return int(cur.lastrowid)
 
-    def _insert_many(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+    @staticmethod
+    def _insert_sql(table: str, columns: Sequence[str]) -> str:
         cols = ["user_id", *columns]
-        sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
-        data = [(self.user_id, *r) for r in rows]
-        if not data:
-            return 0
+        return f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
+
+    def _write_batches(self, batches: Sequence[tuple[str, Sequence[str], Iterable[Sequence[Any]]]]) -> dict[str, int]:
+        """(テーブル, 列, 行) のまとまりを、1回の書き込み（トランザクション）でまとめて書く。
+
+        全部入るか、全部入らないかのどちらか。途中で失敗したら何も書かれていない状態に戻すので、
+        あとでもう一度書いても行が二重にならない。
+        """
+        prepared = [(t, self._insert_sql(t, cols), [(self.user_id, *r) for r in rows]) for t, cols, rows in batches]
+        written = {t: len(data) for t, _, data in prepared}
+        if not any(written.values()):
+            return written
         with self._lock:
             self._conn.execute("BEGIN")
             try:
-                self._conn.executemany(sql, data)
+                for _, sql, data in prepared:
+                    if data:
+                        self._conn.executemany(sql, data)
                 self._conn.execute("COMMIT")
-            except Exception:
+            except BaseException:
                 self._conn.execute("ROLLBACK")
                 raise
-        return len(data)
+        return written
+
+    def _insert_many(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        return self._write_batches([(table, columns, rows)])[table]
 
     def _update(self, table: str, row_id: int, values: dict[str, Any]) -> None:
         sets = ", ".join(f"{k} = ?" for k in values)
@@ -216,11 +230,54 @@ class Database:
         _check(button, BUTTONS, "button")
         return self._insert("mouse_clicks", {"ts_ms": ts_ms if ts_ms is not None else now_ms(), "button": button})
 
+    def add_mouse_clicks(self, rows: Iterable[tuple[int, str]]) -> int:
+        """(ts_ms, button) をまとめて書く。"""
+        rows = list(rows)
+        for _, b in rows:
+            _check(b, BUTTONS, "button")
+        return self._insert_many("mouse_clicks", ("ts_ms", "button"), rows)
+
     def add_mouse_scroll(self, dx: int, dy: int, ts_ms: int | None = None) -> int:
         return self._insert("mouse_scrolls", {"ts_ms": ts_ms if ts_ms is not None else now_ms(), "dx": dx, "dy": dy})
 
+    def add_mouse_scrolls(self, rows: Iterable[tuple[int, int, int]]) -> int:
+        """(ts_ms, dx, dy) をまとめて書く。"""
+        return self._insert_many("mouse_scrolls", ("ts_ms", "dx", "dy"), rows)
+
     def add_app_switch(self, app_name: str, ts_ms: int | None = None) -> int:
         return self._insert("app_switches", {"ts_ms": ts_ms if ts_ms is not None else now_ms(), "app_name": app_name})
+
+    def add_app_switches(self, rows: Iterable[tuple[int, str]]) -> int:
+        """(ts_ms, app_name) をまとめて書く。"""
+        return self._insert_many("app_switches", ("ts_ms", "app_name"), rows)
+
+    # ------------------------------------------------------------------
+    # 記録の仕組みからまとめて書く（core/logger/recorder.py から使う）
+    # ------------------------------------------------------------------
+    def add_records(
+        self,
+        key_presses: Iterable[tuple[int, int | None, str]] = (),
+        mouse_moves: Iterable[tuple[int, int, int]] = (),
+        mouse_clicks: Iterable[tuple[int, str]] = (),
+        mouse_scrolls: Iterable[tuple[int, int, int]] = (),
+        app_switches: Iterable[tuple[int, str]] = (),
+    ) -> dict[str, int]:
+        """キー・マウス・アプリの記録を1回の書き込みでまとめて保存する。書いた行数をテーブルごとに返す。
+
+        全部入るか、全部入らないかのどちらかなので、失敗したときはそのまま次の回にもう一度書けばよい。
+        """
+        key_presses, mouse_clicks = list(key_presses), list(mouse_clicks)
+        for _, _, d in key_presses:
+            _check(d, KEY_DETAILS, "key_detail")
+        for _, b in mouse_clicks:
+            _check(b, BUTTONS, "button")
+        return self._write_batches([
+            ("key_presses", ("down_ms", "up_ms", "key_detail"), key_presses),
+            ("mouse_moves", ("ts_ms", "x", "y"), mouse_moves),
+            ("mouse_clicks", ("ts_ms", "button"), mouse_clicks),
+            ("mouse_scrolls", ("ts_ms", "dx", "dy"), mouse_scrolls),
+            ("app_switches", ("ts_ms", "app_name"), app_switches),
+        ])
 
     # ------------------------------------------------------------------
     # 読み出し
