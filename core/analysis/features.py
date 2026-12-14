@@ -1,15 +1,15 @@
 """1分ごとの特徴の計算（Issue #8）。
 
 1分ごとに「直近15分の窓」を見て、次の6つの指標を計算する。列の意味は docs/score.md。
-  delete_rate       デリート率（backspace＋delete ÷ 全打鍵）
-  iki_median_ms     キー間隔の中央値
-  iki_iqr_ms        キー間隔のばらつき（四分位範囲）
-  hold_median_ms    キーを押している時間の中央値
-  long_pause_count  長い停止（5秒以上のキー間隔）の回数
-  app_switch_count  アプリ切り替えの回数
+  delete_rate       デリート率（backspace ÷ 全打鍵）                     ← de Jong 2020 と同じ
+  iki_mean_ms       キー間隔の平均                                       ← de Jong 2020 と同じ
+  iki_iqr_ms        キー間隔のばらつき（四分位範囲）                     ← 論文にない追加の指標
+  hold_median_ms    キーを押している時間の中央値                         ← 論文にない追加の指標
+  long_pause_count  長い停止（5秒より長いキー間隔）の回数                ← 論文にない追加の指標
+  app_switch_count  アプリ切り替えの回数                                 ← 論文にない追加の指標
 
 ルール
-  ・5秒以上のキー間隔は、キー間隔の計算から外す（長い停止として数える）
+  ・5秒より長いキー間隔は、キー間隔の計算から外す（長い停止として数える）← de Jong 2020 と同じ
   ・gaps の時間（スリープ、一時停止、アプリ停止）は窓から外す
       → gaps の中のキーとアプリ切り替えは数えない
       → gaps をまたぐキー間隔は、キー間隔にも長い停止にも入れない
@@ -43,7 +43,7 @@ MIN_MS = 60_000
 # features_1min の列（この順で DataFrame を作り、この順で保存する）
 COLUMNS = [
     "user_id", "minute_ms", "active_ms", "n_keys",
-    "delete_rate", "iki_median_ms", "iki_iqr_ms", "hold_median_ms",
+    "delete_rate", "iki_mean_ms", "iki_iqr_ms", "hold_median_ms",
     "long_pause_count", "app_switch_count", "pending",
 ]
 
@@ -111,7 +111,7 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
     row = {
         "n_keys": n,
         "delete_rate": np.nan,
-        "iki_median_ms": np.nan,
+        "iki_mean_ms": np.nan,
         "iki_iqr_ms": np.nan,
         "hold_median_ms": np.nan,
         "long_pause_count": 0,
@@ -120,8 +120,8 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
     if n == 0:
         return row
 
-    # デリート率
-    n_delete = win_keys["key_detail"].isin(["backspace", "delete"]).sum()
+    # デリート率：論文と同じく backspace（Mac の delete キー）だけを数える。fn+delete（delete）は入れない
+    n_delete = (win_keys["key_detail"] == "backspace").sum()
     row["delete_rate"] = n_delete / n
 
     # 押している時間（up_ms が空の行は除く）
@@ -131,11 +131,11 @@ def _one_window(win_keys: pd.DataFrame, n_apps: int, pair_ok: np.ndarray) -> dic
 
     # キー間隔：となり合うキーの down_ms の差
     iki = np.diff(win_keys["down_ms"].to_numpy())[pair_ok]
-    row["long_pause_count"] = int((iki >= config.LONG_PAUSE_MS).sum())
-    iki = iki[iki < config.LONG_PAUSE_MS]          # 5秒以上は外す
+    row["long_pause_count"] = int((iki > config.LONG_PAUSE_MS).sum())
+    iki = iki[iki <= config.LONG_PAUSE_MS]         # 5秒より長いものは外す（ちょうど5秒は残す）
     if len(iki) > 0:
-        q25, q50, q75 = np.percentile(iki, [25, 50, 75])
-        row["iki_median_ms"] = float(q50)
+        row["iki_mean_ms"] = float(iki.mean())     # 論文と同じく平均
+        q25, q75 = np.percentile(iki, [25, 75])
         row["iki_iqr_ms"] = float(q75 - q25)
     return row
 

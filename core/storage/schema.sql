@@ -171,13 +171,34 @@ CREATE TABLE IF NOT EXISTS features_1min (
   minute_ms         INTEGER NOT NULL,          -- 窓の終わり（1分の区切り）
   active_ms         INTEGER NOT NULL,          -- 窓のうち gaps を除いた長さ
   n_keys            INTEGER NOT NULL,          -- 窓の中の打鍵数
-  delete_rate       REAL,                      -- (backspace + delete) ÷ 全打鍵
-  iki_median_ms     REAL,                      -- キー間隔の中央値
+  delete_rate       REAL,                      -- backspace ÷ 全打鍵（論文と同じく Mac の delete キーだけ）
+  iki_mean_ms       REAL,                      -- キー間隔の平均（5秒より長い間隔は除く）
   iki_iqr_ms        REAL,                      -- キー間隔の四分位範囲（75% − 25%）
   hold_median_ms    REAL,                      -- 押している時間の中央値
-  long_pause_count  INTEGER NOT NULL,          -- 5秒以上のキー間隔の回数
+  long_pause_count  INTEGER NOT NULL,          -- 5秒より長いキー間隔の回数
   app_switch_count  INTEGER NOT NULL,          -- アプリの切り替えの回数
   pending           INTEGER NOT NULL CHECK (pending IN (0, 1)),  -- 1 = 打鍵が少なく判定保留
   UNIQUE (user_id, minute_ms)
 );
 CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);
+
+
+-- baseline：普段の基準（Issue #9）。本人×指標ごとに1行。作り直すたびに上書きする
+--   features_1min の判定保留でない分から、指標ごとに中央値と MAD を計算した値
+--   MAD（中央絶対偏差）= |値 − 中央値| の中央値。1.4826 倍などの補正はしていない
+CREATE TABLE IF NOT EXISTS baseline (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT    NOT NULL,
+  metric      TEXT    NOT NULL CHECK (metric IN (
+                'delete_rate', 'iki_mean_ms', 'iki_iqr_ms', 'hold_median_ms',
+                'long_pause_count', 'app_switch_count'
+              )),
+  median      REAL    NOT NULL,                -- 中央値
+  mad         REAL    NOT NULL,                -- 中央絶対偏差（0 のこともある）
+  n_minutes   INTEGER NOT NULL,                -- 計算に使った分の数
+  from_ms     INTEGER NOT NULL,                -- 計算に使った最初の minute_ms
+  to_ms       INTEGER NOT NULL,                -- 計算に使った最後の minute_ms
+  created_ms  INTEGER NOT NULL,                -- 作った時刻
+  UNIQUE (user_id, metric)
+);
+CREATE INDEX IF NOT EXISTS baseline_user_created_idx ON baseline (user_id, created_ms);
