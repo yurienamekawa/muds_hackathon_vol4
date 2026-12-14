@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 
 URL = "http://127.0.0.1:8765/ui/self-report.html?native=1"
 SIZE = (380, 200)       # 幅, 高さ
@@ -30,8 +31,10 @@ class _Api:
         if not 0 <= value <= 100:
             return False
         print(json.dumps({"fatigue": value}), flush=True)
+        # ここ（JavaScript から呼ばれている途中）でそのまま閉じると、Mac では答えを返すのとぶつかって止まる。
+        # 答えを返し終わってから、別の流れで閉じる
         if self.window is not None:
-            self.window.destroy()
+            threading.Timer(0.2, self.window.destroy).start()
         return True
 
 

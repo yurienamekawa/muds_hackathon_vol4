@@ -136,3 +136,38 @@ class AskFallbackTest(unittest.TestCase):
         with mock.patch.object(sr, "ask_with_bar", lambda timeout_s=None: 70), \
              mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None: self.fail("呼ばれない")):
             self.assertEqual(sr.ask(), 70)
+
+
+class AskWithBarTest(unittest.TestCase):
+    """バーのウィンドウ（別のプログラム）の答えを、閉じるのを待たずに受け取れる。"""
+
+    def run_child(self, code, timeout_s=5):
+        import subprocess
+        import sys
+        from core.logger import self_report as sr
+
+        real_popen = subprocess.Popen
+
+        def fake_popen(args, **kw):
+            return real_popen([sys.executable, "-c", code], **kw)
+
+        with mock.patch("urllib.request.urlopen"), mock.patch.object(sr.subprocess, "Popen", fake_popen):
+            return sr.ask_with_bar(timeout_s)
+
+    def test_answer_even_if_window_hangs(self):
+        import time
+        t = time.monotonic()
+        # 答えを出したあと、ウィンドウが閉じずに固まった（30秒止まる）
+        self.assertEqual(self.run_child('print(\'{"fatigue": 64}\', flush=True); import time; time.sleep(30)'), 64)
+        self.assertLess(time.monotonic() - t, 10)   # 固まったウィンドウを待たない
+
+    def test_closed_without_answer(self):
+        self.assertIsNone(self.run_child("pass"))
+
+    def test_timeout(self):
+        self.assertIsNone(self.run_child("import time; time.sleep(30)", timeout_s=1))
+
+    def test_window_unavailable(self):
+        from core.logger import self_report as sr
+        with self.assertRaises(sr.WindowUnavailable):
+            self.run_child("import sys; sys.exit(2)")

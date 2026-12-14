@@ -18,6 +18,7 @@ import logging
 import random
 import subprocess
 import threading
+import time
 from typing import Callable
 
 from core import config
@@ -59,23 +60,56 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
         urllib.request.urlopen("http://127.0.0.1:8765/ui/self-report.html", timeout=2).close()
     except OSError as e:
         raise WindowUnavailable(f"API につながりません: {e}") from e
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "panel.self_report_window"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    # ウィンドウが閉じるのを待たず、答えが届いた時点で受け取る（閉じるのに手間取っても答えが消えない）
+    import queue
+    import threading
+
+    lines: queue.Queue = queue.Queue()
+
+    def read_stdout():
+        for line in proc.stdout:
+            lines.put(line)
+        lines.put(None)                      # ウィンドウが終わった
+
+    threading.Thread(target=read_stdout, daemon=True).start()
+    deadline = time.monotonic() + timeout_s
     try:
-        out = subprocess.run(
-            [sys.executable, "-m", "panel.self_report_window"],
-            capture_output=True, text=True, timeout=timeout_s,
-        )
-    except subprocess.TimeoutExpired:
-        return None          # 時間切れ（subprocess.run がウィンドウを閉じる）
-    if out.returncode == 2:
-        raise WindowUnavailable(out.stderr.strip() or "ウィンドウを出せませんでした")
-    for line in out.stdout.splitlines():
-        try:
-            value = json.loads(line).get("fatigue")
-        except (ValueError, AttributeError):
-            continue
-        if isinstance(value, int) and 0 <= value <= 100:
-            return value
-    return None              # 答えずに閉じた
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return None                  # 時間切れ
+            try:
+                line = lines.get(timeout=left)
+            except queue.Empty:
+                return None                  # 時間切れ
+            if line is None:                 # 答えずにウィンドウが終わった
+                if proc.wait() == 2:
+                    raise WindowUnavailable((proc.stderr.read() or "").strip() or "ウィンドウを出せませんでした")
+                return None
+            try:
+                value = json.loads(line).get("fatigue")
+            except (ValueError, AttributeError):
+                continue
+            if isinstance(value, int) and 0 <= value <= 100:
+                return value
+    finally:
+        # ウィンドウがまだ残っていれば片付ける
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        if proc.stderr:
+            proc.stderr.close()
 
 
 def ask(timeout_s: int | None = None) -> int | None:
