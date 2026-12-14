@@ -128,6 +128,9 @@ def sync() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    # Supabase との通信1回ごとのログは多すぎるので出さない（失敗は core.sync が出す）
+    for name in ("httpx", "httpcore", "hpack"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     parser = argparse.ArgumentParser(description="疲労推定の記録")
     parser.add_argument("command", nargs="?", default="run", choices=["run", "pause", "resume", "status", "sync"])
     args = parser.parse_args()
