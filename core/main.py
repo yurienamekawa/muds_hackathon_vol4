@@ -1,10 +1,11 @@
-"""本体を起動する入り口。今は記録だけ（送信・API・メニューバーはあとで足す）。
+"""本体を起動する入り口。今は記録と Supabase への送信（API・メニューバーはあとで足す）。
 
 使い方（リポジトリのいちばん上のフォルダで、仮想環境に入ってから）:
     python -m core.main            記録を始める（Ctrl+C で終わる）
     python -m core.main pause      一時停止する（記録中の本体が1秒以内に止まる）
     python -m core.main resume     再開する
-    python -m core.main status     テーブルごとの行数と、最後に記録した時刻を見る
+    python -m core.main status     テーブルごとの行数と、最後に記録した時刻、まだ Supabase に送っていない行数を見る
+    python -m core.main sync       まだ送っていない分を、今すぐ Supabase に送る
 """
 
 from __future__ import annotations
@@ -22,11 +23,15 @@ log = logging.getLogger("core.main")
 
 
 def _open_db() -> Database:
-    if not config.USER_ID:
-        sys.exit("USER_ID が空です。.env.example をコピーして .env を作り、USER_ID を入れてください")
+    from core.sync.auth import AuthError, resolve_user_id
+
+    try:
+        user_id = resolve_user_id()
+    except AuthError as e:
+        sys.exit(str(e))
     if config.KEYBOARD not in ("builtin", "external"):
         sys.exit(f"KEYBOARD は builtin か external にしてください（今: {config.KEYBOARD!r}）")
-    return Database(user_id=config.USER_ID, path=config.DB_PATH)
+    return Database(user_id=user_id, path=config.DB_PATH)
 
 
 def run() -> None:
@@ -39,6 +44,7 @@ def run() -> None:
     from core.logger.input_tap import InputTap, has_input_monitoring_permission
     from core.logger.recorder import Recorder
     from core.logger.session import SleepWatcher
+    from core.sync.supabase_sync import Syncer
 
     if not has_input_monitoring_permission(ask=True):
         sys.exit(
@@ -53,6 +59,7 @@ def run() -> None:
     tap = InputTap(recorder)
     apps = AppSwitchWatcher(recorder)
     sleep = SleepWatcher(recorder)
+    syncer = Syncer(db)
 
     try:
         tap.start()
@@ -61,12 +68,14 @@ def run() -> None:
     recorder.start()
     apps.start()
     sleep.start()
+    syncer.start()
     log.info("記録中です。DB: %s  一時停止: python -m core.main pause  終了: Ctrl+C", config.DB_PATH)
 
     signal.signal(signal.SIGTERM, lambda *_: AppHelper.stopEventLoop())
     try:
         AppHelper.runConsoleEventLoop(installInterrupt=True)
     finally:
+        syncer.stop()
         sleep.stop()
         apps.stop()
         tap.stop()
@@ -98,15 +107,31 @@ def status() -> None:
         latest = db.recent(table, 1)
         print(f"  {table:14s} {db.count(table):>9,d} 行   最後: {fmt(latest[0][col] if latest else None)}")
     print(f"今: {fmt(now_ms())}")
+    from core.sync.supabase_sync import unsynced_counts
+    print("まだ Supabase に送っていない行:")
+    for table, n in unsynced_counts(db).items():
+        print(f"  {table:14s} {n:>9,d} 行")
     db.close()
+
+
+def sync() -> None:
+    from core.sync.supabase_sync import Syncer
+
+    db = _open_db()
+    print(f"ID: {db.user_id}")
+    sent = Syncer(db).run_once()
+    db.close()
+    if sent is None:
+        sys.exit("送れませんでした（上のメッセージを見てください）")
+    print("送った行: " + ", ".join(f"{t} {n}" for t, n in sent.items()))
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     parser = argparse.ArgumentParser(description="疲労推定の記録")
-    parser.add_argument("command", nargs="?", default="run", choices=["run", "pause", "resume", "status"])
+    parser.add_argument("command", nargs="?", default="run", choices=["run", "pause", "resume", "status", "sync"])
     args = parser.parse_args()
-    {"run": run, "pause": pause, "resume": resume, "status": status}[args.command]()
+    {"run": run, "pause": pause, "resume": resume, "status": status, "sync": sync}[args.command]()
 
 
 if __name__ == "__main__":

@@ -20,7 +20,8 @@ cp .env.example .env              # .env に自分の値を入れる
 OSはMacのみ。新しいライブラリは、バージョンつきで `requirements.txt` に足して2人に知らせる。
 
 ## 記録を始める（Mac）
-1. `.env` に `USER_ID`（自分のSupabaseのUID）と `KEYBOARD`（内蔵なら `builtin`、外付けなら `external`）を入れる
+1. `.env` に `SUPABASE_URL`・`SUPABASE_ANON_KEY`（Supabase の Project Settings → API）と `KEYBOARD`（内蔵なら `builtin`、外付けなら `external`）を入れる。
+   `USER_ID` は空のままでよい（初回の起動で Supabase に匿名でサインインして、このパソコンの ID が自動で決まる。初回だけネットが必要）
 2. Macの許可を出す：**システム設定 → プライバシーとセキュリティ → 入力監視** を開き、
    コマンドを動かすアプリ（ターミナル、iTerm、VS Code など）をオンにする。
    一覧にないときは、先に下の 3 を一度実行すると、Macの確認が出て一覧に追加される
@@ -36,6 +37,17 @@ OSはMacのみ。新しいライブラリは、バージョンつきで `require
    python -m core.main status
    ```
 
+## Supabase に送る
+記録しているあいだ（`python -m core.main`）、起動直後と5分ごとに、まだ送っていない分を自動で Supabase に送る。
+ネットにつながっていないときは記録だけ続けて、次の回にまとめて送る。今すぐ送りたいときは `python -m core.main sync`。
+まだ送っていない行数は `python -m core.main status` の下に出る。
+
+- 送るもの：sessions、gaps、self_reports、key_presses、mouse_clicks、mouse_scrolls、app_switches（mouse_moves は容量のため送らない）
+- Supabase では自分の行しか読み書きできない（RLS）
+- 自分の ID とログイン情報は `data/supabase_session.json` に入る。**`data/` は消さない**（消すと別人扱いになり、番号も1から振り直しになる。振り直しに気づいたら送るのを止める）
+- 最初の1回だけ、Supabase のダッシュボードで Authentication → Sign In / Providers →「Allow anonymous sign-ins」をオンにしておく（1人がやればよい）
+
+## 一時停止と、保存するもの
 一時停止は `python -m core.main pause`、再開は `python -m core.main resume`（止めている間は何も記録せず、止めていた時間だけが残る）。
 
 保存するのは、キーの種類（文字／削除／Enter など）と押した・離した時刻、マウスの座標（50ミリ秒おき）・クリック・スクロール、最前面のアプリ名、スリープや停止の時間だけ。
