@@ -51,6 +51,7 @@ TIME_COLUMNS = {
     "mouse_scrolls": "ts_ms",
     "app_switches": "ts_ms",
     "features_1min": "minute_ms",
+    "baseline": "created_ms",
 }
 # あとから書き換えない記録（番号で送信を管理する）
 APPEND_ONLY_TABLES = ("key_presses", "mouse_clicks", "mouse_scrolls", "app_switches")
@@ -89,11 +90,23 @@ class Database:
     def init_schema(self) -> None:
         """テーブルがなければ作る。送信の管理の行も用意する。"""
         with self._lock:
+            self._drop_old_feature_tables()
             self._conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
             self._conn.executemany(
                 "INSERT OR IGNORE INTO sync_state (user_id, table_name) VALUES (?, ?)",
                 [(self.user_id, t) for t in APPEND_ONLY_TABLES],
             )
+
+    def _drop_old_feature_tables(self) -> None:
+        """features_1min が古い形（continuous_min の列がない）なら、features_1min と baseline を消して作り直す。
+
+        どちらも記録から計算で作るテーブルなので、消しても python -m core.analysis.features で作り直せる。
+        記録そのもの（key_presses など）には触らない。
+        """
+        cols = [r[1] for r in self._conn.execute("PRAGMA table_info(features_1min)")]
+        if cols and "continuous_min" not in cols:
+            self._conn.execute("DROP TABLE IF EXISTS features_1min")
+            self._conn.execute("DROP TABLE IF EXISTS baseline")
 
     def close(self) -> None:
         with self._lock:

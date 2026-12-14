@@ -148,6 +148,21 @@ class ServiceTest(unittest.TestCase):
         self.assertGreaterEqual(done.get("features", 0), 1)
         self.assertIsNotNone(self.svc._latest_features())
 
+    def test_pipeline_updates_baseline_hourly(self):
+        """基準（#9）は起動直後に1回、そのあとは1時間に1回だけ作り直す。"""
+        from unittest import mock
+
+        from core.api import service
+
+        service._last_baseline_ms.clear()
+        with mock.patch("core.analysis.baseline.update_baseline", return_value=None) as upd:
+            run_pipeline(self.db, now=T0)                    # 起動直後 → 呼ぶ
+            run_pipeline(self.db, now=T0 + 59 * 60_000)      # 59分後 → 呼ばない
+            run_pipeline(self.db, now=T0 + 60 * 60_000)      # 60分後 → 呼ぶ
+        self.assertEqual(upd.call_count, 2)
+        self.assertEqual(upd.call_args.kwargs["now_ms"], T0 + 60 * 60_000)
+        service._last_baseline_ms.clear()
+
 
 if __name__ == "__main__":
     unittest.main()
