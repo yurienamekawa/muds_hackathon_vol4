@@ -228,10 +228,15 @@ class Service:
 
 
 # ----------------------------------------------------------------------
-# 1分ごとの計算（#8 → #10 → #11）
+# 1分ごとの計算（#8 → #9 → #10 → #11）
 # ----------------------------------------------------------------------
+# 最後に基準（#9）を作り直そうとした時刻（user_id ごと）。起動した直後は1回目をすぐ行う
+_last_baseline_ms: dict[str, int] = {}
+
+
 def run_pipeline(db: Database, now: int | None = None) -> dict:
-    """直近の features_1min を計算して保存し、スコアを更新する。まだない関数は飛ばす。何をしたかを返す。"""
+    """直近の features_1min を計算して保存し、1時間に1回は基準を作り直し、スコアを更新する。
+    まだない関数は飛ばす。何をしたかを返す。"""
     now = now if now is not None else now_ms()
     done: dict[str, Any] = {}
     compute = _optional("features", "compute_features")
@@ -241,6 +246,15 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
         start = now - 5 * MIN_MS
         df = compute(db.user_id, start, now, db_path=db.path)
         done["features"] = save(df, db_path=db.path)
+    update_base = _optional("baseline", "update_baseline")
+    last = _last_baseline_ms.get(db.user_id)
+    if update_base and (last is None or now - last >= config.BASELINE_UPDATE_MIN * MIN_MS):
+        _last_baseline_ms[db.user_id] = now      # 失敗しても、次に試すのは1時間後
+        try:
+            # データが足りないうちは None（何も書かない）
+            done["baseline"] = update_base(db.user_id, now_ms=now, db_path=db.path) is not None
+        except Exception:
+            log.exception("update_baseline でエラー")
     update = _optional("score", "update_scores")
     if update:
         try:
