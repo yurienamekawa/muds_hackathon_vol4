@@ -160,3 +160,24 @@ AFTER UPDATE OF start_ms, end_ms, reason ON gaps
 BEGIN
   UPDATE gaps SET dirty = 1 WHERE id = NEW.id;
 END;
+
+
+-- features_1min：1分ごとの特徴（Issue #8）。記録から計算で作るので、何度作り直してもよい
+--   minute_ms の時刻で終わる直近15分（config.FEATURE_WINDOW_MIN）の窓で計算した値
+--   列の意味は docs/score.md
+CREATE TABLE IF NOT EXISTS features_1min (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id           TEXT    NOT NULL,
+  minute_ms         INTEGER NOT NULL,          -- 窓の終わり（1分の区切り）
+  active_ms         INTEGER NOT NULL,          -- 窓のうち gaps を除いた長さ
+  n_keys            INTEGER NOT NULL,          -- 窓の中の打鍵数
+  delete_rate       REAL,                      -- (backspace + delete) ÷ 全打鍵
+  iki_median_ms     REAL,                      -- キー間隔の中央値
+  iki_iqr_ms        REAL,                      -- キー間隔の四分位範囲（75% − 25%）
+  hold_median_ms    REAL,                      -- 押している時間の中央値
+  long_pause_count  INTEGER NOT NULL,          -- 5秒以上のキー間隔の回数
+  app_switch_count  INTEGER NOT NULL,          -- アプリの切り替えの回数
+  pending           INTEGER NOT NULL CHECK (pending IN (0, 1)),  -- 1 = 打鍵が少なく判定保留
+  UNIQUE (user_id, minute_ms)
+);
+CREATE INDEX IF NOT EXISTS features_1min_user_minute_idx ON features_1min (user_id, minute_ms);

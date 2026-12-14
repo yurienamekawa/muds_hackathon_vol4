@@ -44,3 +44,8 @@ SCROLL_BIN_MS = 50            # スクロールは50ミリ秒ごとに合計し�
 FLUSH_INTERVAL_S = 1.0        # メモリにためた記録を SQLite に書く間隔
 PAUSE_CHECK_INTERVAL_S = 1.0  # 一時停止の印を確かめる間隔
 APP_OFF_MIN_MS = 1000         # 前回の最後の記録からこれ以上あいていたら app_off として残す
+
+# 1分ごとの特徴の計算（Issue #8）
+FEATURE_WINDOW_MIN = 15       # 窓の長さ（分）。1分ごとに「直近この分数」を見る
+LONG_PAUSE_MS = 5000          # これ以上あいたキー間隔は「長い停止」。キー間隔の計算からは外す
+MIN_KEYS_PER_WINDOW = 100     # 窓の中の打鍵がこれより少なければ「判定保留」

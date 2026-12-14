@@ -50,6 +50,7 @@ TIME_COLUMNS = {
     "mouse_clicks": "ts_ms",
     "mouse_scrolls": "ts_ms",
     "app_switches": "ts_ms",
+    "features_1min": "minute_ms",
 }
 # あとから書き換えない記録（番号で送信を管理する）
 APPEND_ONLY_TABLES = ("key_presses", "mouse_clicks", "mouse_scrolls", "app_switches")
