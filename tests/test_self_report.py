@@ -118,3 +118,21 @@ class OldSelfReportsTableTest(unittest.TestCase):
             self.assertEqual(rid, 3)                               # 番号は前の続き（Supabase とぶつからない）
             db.close()
             Database(user_id="u", path=path).close()               # 2回目の起動では何もしない
+
+
+class AskFallbackTest(unittest.TestCase):
+    """バーのウィンドウが出せないときは、選択ウィンドウで聞き直す。"""
+
+    def test_fallback(self):
+        from core.logger import self_report as sr
+
+        def no_window(timeout_s=None):
+            raise sr.WindowUnavailable("テスト")
+
+        with mock.patch.object(sr, "ask_with_bar", no_window), \
+             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None: 40):
+            with self.assertLogs("core.logger.self_report", "WARNING"):
+                self.assertEqual(sr.ask(), 40)
+        with mock.patch.object(sr, "ask_with_bar", lambda timeout_s=None: 70), \
+             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None: self.fail("呼ばれない")):
+            self.assertEqual(sr.ask(), 70)

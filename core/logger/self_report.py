@@ -1,17 +1,14 @@
-"""自己申告のかんたん版（Issue #5）。
+"""自己申告（Issue #5）。
 
-ゆめかのバーの画面（#5 の本番）ができるまでの間、Mac にもともとある選択のウィンドウで
-「疲れ度合い」を 0〜100（10きざみ）で聞く。
-本番は 0〜100 のバー（目盛りなし、両端に 0 と 100、つまみは 0 から、動かすまで答えられない。panel/web の FatigueBar）。
-保存の形は本番と同じ（self_reports の fatigue 0〜100）なので、画面を替えてもデータはそのまま続けて使える。
-
-- 作業中に、だいたい1時間おき（50〜70分の間でランダム）に聞く
+作業中にだいたい1時間おき（50〜70分の間でランダム）に「疲れ度合い」（0〜100）を聞いて self_reports に残す。
+- 聞き方：画面の右上に小さいウィンドウで「疲れ度合い」のバーを出す（panel/self_report_window.py、画面は panel/web/self-report.html）
+  バーは目盛りなし、両端に 0 と 100、つまみは 0 から、一度動かすまで「答える」を押せない
+  ウィンドウが出せないとき（API が動いていない、pywebview がない、など）は、Mac の選択ウィンドウ（10きざみ）で聞き直す
 - 一時停止中・スリープ中・直近3分に操作がないときは出さずに待ち、操作が戻ってから出す
-- 疲れ度合い 0〜100 から選ぶ → answered
-- 「キャンセル」か、2分放っておいて自動で閉じた → ignored
+- 答えた → answered。閉じた・2分放っておいた → ignored
 
 試すとき:
-    python -m core.main ask                       今すぐ1回聞く
+    python -m core.main ask                       今すぐ1回聞く（記録や API が動いている状態で）
     .env に SELF_REPORT_INTERVAL_MIN=2            記録中に2分おきに聞く（試したら消す）
 """
 
@@ -46,8 +43,52 @@ def _script() -> str:
     )
 
 
+class WindowUnavailable(Exception):
+    """バーのウィンドウを出せなかった（呼んだ側は選択ウィンドウで聞き直す）。"""
+
+
+def ask_with_bar(timeout_s: int | None = None) -> int | None:
+    """小さいウィンドウでバーを出して聞く。答えた 0〜100 を返す。閉じた・時間切れは None。"""
+    import json
+    import sys
+    import urllib.request
+
+    timeout_s = timeout_s or config.SELF_REPORT_TIMEOUT_S
+    # 画面を配信している API が動いていなければ、ウィンドウは出せない
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8765/ui/self-report.html", timeout=2).close()
+    except OSError as e:
+        raise WindowUnavailable(f"API につながりません: {e}") from e
+    try:
+        out = subprocess.run(
+            [sys.executable, "-m", "panel.self_report_window"],
+            capture_output=True, text=True, timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired:
+        return None          # 時間切れ（subprocess.run がウィンドウを閉じる）
+    if out.returncode == 2:
+        raise WindowUnavailable(out.stderr.strip() or "ウィンドウを出せませんでした")
+    for line in out.stdout.splitlines():
+        try:
+            value = json.loads(line).get("fatigue")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(value, int) and 0 <= value <= 100:
+            return value
+    return None              # 答えずに閉じた
+
+
+def ask(timeout_s: int | None = None) -> int | None:
+    """バーのウィンドウで聞く。出せなければ Mac の選択ウィンドウで聞き直す。"""
+    try:
+        return ask_with_bar(timeout_s)
+    except WindowUnavailable as e:
+        log.warning("バーのウィンドウを出せなかったので、選択ウィンドウで聞きます（%s）", e)
+        return ask_with_dialog(timeout_s)
+
+
 def ask_with_dialog(timeout_s: int | None = None) -> int | None:
-    """Mac の選択ウィンドウで聞く。選んだ 0〜100 を返す。キャンセル・時間切れは None。"""
+    """Mac の選択ウィンドウで聞く（バーを出せないときの予備）。選んだ 0〜100 を返す。キャンセル・時間切れは None。"""
     timeout_s = timeout_s or config.SELF_REPORT_TIMEOUT_S
     try:
         out = subprocess.run(
@@ -84,7 +125,7 @@ def next_wait_ms(rng: random.Random | None = None) -> int:
     return int(max(0.5, interval + rng.uniform(-jitter, jitter)) * 60_000)
 
 
-def ask_and_save(db: Database, ask: Callable[[], int | None] = ask_with_dialog,
+def ask_and_save(db: Database, ask: Callable[[], int | None] = ask,
                  clock: Callable[[], int] = now_ms) -> dict:
     """聞いて、self_reports に保存する。保存した内容を返す。"""
     prompt_ms = clock()
@@ -108,7 +149,7 @@ class SelfReportPrompter:
         self,
         db: Database,
         is_active: Callable[[], bool],
-        ask: Callable[[], int | None] = ask_with_dialog,
+        ask: Callable[[], int | None] = ask,
         idle_seconds: Callable[[], float] = system_idle_seconds,
         clock: Callable[[], int] = now_ms,
         rng: random.Random | None = None,

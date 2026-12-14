@@ -173,10 +173,10 @@ class MenubarApp(rumps.App):
 
     def self_report(self, _sender) -> None:
         def ask():
-            from core.logger.self_report import ask_with_dialog
+            from core.logger.self_report import ask as ask_fatigue
 
             prompt_ms = now_ms()
-            fatigue = ask_with_dialog()
+            fatigue = ask_fatigue()
             if fatigue is None:
                 return            # 自分から開いてやめたときは何も残さない
             res = call("POST", "/self-report", {

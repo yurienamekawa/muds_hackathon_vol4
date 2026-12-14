@@ -17,9 +17,17 @@
 
     const params = new URLSearchParams(location.search);
     const promptMs = Number(params.get("prompt_ms")) || Date.now();
-    renderFatigueBar(document.getElementById("fatigue-bar"), (fatigue) =>
-      postSelfReport({ promptMs, fatigue, answerMs: Date.now() })
-    );
+    const native = params.get("native") === "1";   // 1時間おきの小さいウィンドウ（panel/self_report_window.py）から開いたとき
+
+    renderFatigueBar(document.getElementById("fatigue-bar"), async (fatigue) => {
+      if (native) {
+        // 保存は呼んだ側（core.logger.self_report）が行う。値を渡すとウィンドウが閉じる
+        if (!window.pywebview) await new Promise((r) => window.addEventListener("pywebviewready", r, { once: true }));
+        await window.pywebview.api.answer(fatigue);
+      } else {
+        await postSelfReport({ promptMs, fatigue, answerMs: Date.now() });
+      }
+    });
   </script>
 </body>
 </html>
