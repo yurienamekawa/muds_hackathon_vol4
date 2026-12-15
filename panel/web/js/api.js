@@ -6,7 +6,7 @@
 
 const API_BASE = "http://127.0.0.1:8765";
 const params = new URLSearchParams(location.search);
-const MOCK = params.get("mock") === "1";
+export const MOCK = params.get("mock") === "1";
 const MOCK_STATE = params.get("mock_state") || "score";
 
 export class ApiError extends Error {
@@ -50,6 +50,10 @@ export async function getStatus() {
     baselineReady: s.baseline_ready,
     updatedMs: s.updated_ms,
     recording: s.recording,
+    // 普段を覚えている間だけ（ほかは null）：{ etaMs, minutes, minutesNeeded }
+    learning: s.learning
+      ? { etaMs: s.learning.eta_ms, minutes: s.learning.minutes, minutesNeeded: s.learning.minutes_needed }
+      : null,
   };
 }
 
@@ -126,6 +130,7 @@ function mock(method, path, body) {
       baseline_ready: ready,
       updated_ms: now - (now % MIN),
       recording: MOCK_STATE !== "paused" && mockRecording,
+      learning: ready ? null : { eta_ms: now + 3 * 60 * MIN, minutes: 95, minutes_needed: 120 },
     });
   }
   if (base === "/history") {

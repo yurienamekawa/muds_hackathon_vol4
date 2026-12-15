@@ -101,7 +101,7 @@ class ServiceTest(unittest.TestCase):
             (T0,),
         )
         base = {"delete_rate": {"median": 0.08, "mad": 0.02}, "iki_median_ms": {"median": 240, "mad": 20}}
-        with fake_module("baseline", get_baseline=lambda uid: base):
+        with fake_module("baseline", get_baseline=lambda uid, **kw: base):
             m = self.svc.metrics()
         self.assertJson(m)
         self.assertTrue(m["baseline_ready"])
@@ -172,13 +172,46 @@ class ServiceTest(unittest.TestCase):
         from core.api import service
 
         service._last_baseline_ms.clear()
-        with mock.patch("core.analysis.baseline.update_baseline", return_value=None) as upd:
+        with mock.patch("core.analysis.baseline.update_baseline", return_value=None) as upd, \
+             mock.patch("core.analysis.baseline.get_baseline", return_value={"delete_rate": {}}):
             run_pipeline(self.db, now=T0)                    # 起動直後 → 呼ぶ
             run_pipeline(self.db, now=T0 + 59 * 60_000)      # 59分後 → 呼ばない
             run_pipeline(self.db, now=T0 + 60 * 60_000)      # 60分後 → 呼ぶ
         self.assertEqual(upd.call_count, 2)
         self.assertEqual(upd.call_args.kwargs["now_ms"], T0 + 60 * 60_000)
         service._last_baseline_ms.clear()
+
+    def test_pipeline_tries_baseline_every_minute_until_ready(self):
+        """基準がまだないあいだは毎分ためす（条件がそろったら、1時間待たずにスコアに切り替わる）。"""
+        from unittest import mock
+
+        from core.api import service
+
+        service._last_baseline_ms.clear()
+        with mock.patch("core.analysis.baseline.update_baseline", return_value=None) as upd, \
+             mock.patch("core.analysis.baseline.get_baseline", return_value=None):
+            run_pipeline(self.db, now=T0)
+            run_pipeline(self.db, now=T0 + 60_000)
+            run_pipeline(self.db, now=T0 + 2 * 60_000)
+        self.assertEqual(upd.call_count, 3)
+        service._last_baseline_ms.clear()
+
+    def test_status_learning_progress(self):
+        """基準がないあいだは、いつごろスコアが出るか（learning）を返す。"""
+        self.db._conn.executemany(
+            "INSERT INTO features_1min (user_id, minute_ms, active_ms, n_keys, long_pause_count, app_switch_count, pending) "
+            "VALUES (?, ?, 60000, 150, 0, 0, ?)",
+            [(self.db.user_id, T0, 1), (self.db.user_id, T0 + 60_000, 0), (self.db.user_id, T0 + 120_000, 0)],
+        )
+        self.db._conn.commit()
+        with fake_module("score"):
+            st = self.svc.status()
+        self.assertJson(st)
+        self.assertEqual(st["learning"], {"eta_ms": T0 + 60_000 + 24 * 60 * 60_000, "minutes": 2,
+                                          "minutes_needed": config.BASELINE_MIN_MINUTES})
+        latest = {"minute_ms": T0, "score": 7.0, "level": "calm", "pending": False, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
+            self.assertIsNone(self.svc.status()["learning"])
 
 
 if __name__ == "__main__":

@@ -95,3 +95,6 @@ button { font: inherit; cursor: pointer; }
   background: var(--card); border: 2px solid var(--sub); cursor: grab; }
 .fatigue-bar--touched .fatigue-bar__range::-webkit-slider-thumb { border-color: var(--accent); background: var(--accent); }
 .fatigue-bar__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* ?mock=1 のときだけ出る帯（本物の記録ではない印） */
+.panel__mock { margin: 0 0 8px; padding: 4px 8px; border-radius: 6px; background: #fde68a; color: #78350f; font-size: 12px; text-align: center; }

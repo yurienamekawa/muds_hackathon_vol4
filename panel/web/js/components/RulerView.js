@@ -25,8 +25,8 @@ export function renderRulerView(el, { metrics, status }, onBack) {
   }).join("");
   el.innerHTML = `
     <button class="ruler__back" type="button">‹ 戻る</button>
-    <p class="ruler__title">普段とのちがい</p>
-    ${metrics && !metrics.baselineReady ? `<p class="ruler__note">普段の範囲は、1〜2日使うと出ます</p>` : ""}
+    <p class="ruler__title">${metrics && !metrics.baselineReady ? "今の打ち方（直近15分）" : "普段とのちがい"}</p>
+    ${metrics && !metrics.baselineReady ? `<p class="ruler__note">数字は本物の記録から出しています。普段の範囲（帯）は、基準ができると出ます</p>` : ""}
     <ul class="ruler__list">${items}</ul>`;
   el.querySelector(".ruler__back").onclick = onBack;
 }

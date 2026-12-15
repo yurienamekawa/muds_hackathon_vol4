@@ -23,6 +23,15 @@ export function levelLabel(level) {
   return LEVEL_LABELS[level] || level || "";
 }
 
+// 普段を覚えている間（/status の learning）：いつごろスコアが出るか
+export function learningText(learning) {
+  if (!learning || learning.etaMs == null) return "1〜2日使うと、普段とのちがいからスコアが出ます";
+  const sameDay = new Date(learning.etaMs).toDateString() === new Date().toDateString();
+  const when = (sameDay ? "今日 " : new Date(learning.etaMs).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }) + " ") + hhmm(learning.etaMs);
+  const left = Math.max(0, (learning.minutesNeeded || 0) - (learning.minutes || 0));
+  return `${when}ごろから、普段とのちがいでスコアが出ます` + (left ? `（あと${left}分ぶん打つと）` : "");
+}
+
 // UTC ミリ秒 → 日本時間の「14:05」
 export function hhmm(ms) {
   if (ms == null) return "";
