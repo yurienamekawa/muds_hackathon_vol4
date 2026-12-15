@@ -37,10 +37,13 @@ DAY_MS = 24 * HOUR_MS
 MIN_MS = 60_000
 
 # 読むだけの権限：自分の授業の一覧と、自分の課題・提出状況
+# coursework.me.readonly は、Google からは student-submissions.me.readonly という名前で返ってくる（同じ権限の別名）。
+# 名前の違いでログインが止まらないよう、返ってくるほうの名前で頼み、名前のずれも許す
 SCOPES = [
     "https://www.googleapis.com/auth/classroom.courses.readonly",
-    "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+    "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
 ]
+os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 SUBMITTED_STATES = {"TURNED_IN", "RETURNED"}   # 提出済み（返却済みも含む）
 LINK_PREFIX = "https://classroom.google.com/"   # パネルから開いてよいのはクラスルームのページだけ
 

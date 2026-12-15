@@ -61,4 +61,6 @@ Google Cloud の設定は**チームで1回**（誰か1人）、ログインは*
 | core/api/service.py | `/suggestion` に `assignment` を足す、`POST /assignments/open`、1分ごとの計算で取りなおし |
 | panel/web/js/components/SuggestionCard.js | 課題名・授業・「〆切まであと○時間」、押すとクラスルームを開く |
 
-使う権限（読むだけ）：`classroom.courses.readonly`、`classroom.coursework.me.readonly`
+使う権限（読むだけ）：`classroom.courses.readonly`、`classroom.student-submissions.me.readonly`（＝`classroom.coursework.me.readonly` の別名。自分の課題と提出状況）
+
+- ログインで「Scope has changed」と出たら：最新を取ってきて、`data/google_token.json` があれば消して、もう一度 `login`
