@@ -60,8 +60,10 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
         urllib.request.urlopen("http://127.0.0.1:8765/ui/self-report.html", timeout=2).close()
     except OSError as e:
         raise WindowUnavailable(f"API につながりません: {e}") from e
+    from app.launch import role_cmd
+
     proc = subprocess.Popen(
-        [sys.executable, "-m", "panel.self_report_window"],
+        role_cmd("self-report"),          # ふだんは python -m panel.self_report_window、.app のときは .app 自身（#41）
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     # ウィンドウが閉じるのを待たず、答えが届いた時点で受け取る（閉じるのに手間取っても答えが消えない）

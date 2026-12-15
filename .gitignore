@@ -16,3 +16,7 @@ __pycache__/
 
 # Mac
 .DS_Store
+
+# .app を作るとき（#41）にできるもの。build/app.env には送り先のキーが入るので上げない
+build/
+dist/

@@ -24,10 +24,12 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
-DATA_DIR = ROOT_DIR / "data"
+from core import config
+
+ROOT_DIR = config.ROOT_DIR
+DATA_DIR = config.DATA_DIR       # .app のときは ~/Library/Application Support/fatigue-log（#41）
 DEFAULT_DB_PATH = DATA_DIR / "fatigue.db"
-SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")
+SCHEMA_PATH = config.ROOT_DIR / "core" / "storage" / "schema.sql"
 
 # 値の決まり（schema.sql の CHECK と同じ）
 KEY_DETAILS = (

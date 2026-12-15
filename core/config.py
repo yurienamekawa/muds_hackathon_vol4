@@ -12,7 +12,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 from pathlib import Path
 
 try:
@@ -20,11 +22,43 @@ try:
 except ImportError:  # python-dotenv が入っていなくても動くようにする
     load_dotenv = None
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT_DIR / "data"
+APP_NAME = "fatigue-log"
+# .app（Issue #41。PyInstaller で1つにまとめたもの）として動いているか
+FROZEN: bool = bool(getattr(sys, "frozen", False))
+
+if FROZEN:
+    # 画面・アイコン・schema.sql などの同梱ファイルは .app の中。記録のデータは、その人の Mac のアプリ用フォルダ
+    ROOT_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    DATA_DIR = Path(os.getenv("FATIGUE_DATA_DIR") or Path.home() / "Library" / "Application Support" / APP_NAME)
+else:
+    ROOT_DIR = Path(__file__).resolve().parents[1]
+    DATA_DIR = ROOT_DIR / "data"
 
 if load_dotenv is not None:
-    load_dotenv(ROOT_DIR / ".env")
+    if FROZEN:
+        # 先に読んだ値が勝つ：その人が自分で置いた .env → .app を作るときに入れた app.env（URL と公開キーだけ）
+        load_dotenv(DATA_DIR / ".env")
+        load_dotenv(ROOT_DIR / "app.env")
+    else:
+        load_dotenv(ROOT_DIR / ".env")
+
+# 初めて開いたときに決めたこと（同意した時刻、データを送るか）。.app で使う
+SETTINGS_PATH: Path = DATA_DIR / "settings.json"
+
+
+def load_settings() -> dict:
+    try:
+        return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def save_settings(values: dict) -> None:
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    merged = {**load_settings(), **values}
+    tmp = SETTINGS_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(SETTINGS_PATH)
 
 
 def _path(value: str | None, default: Path) -> Path:
@@ -43,6 +77,10 @@ SUPABASE_EMAIL: str = os.getenv("SUPABASE_EMAIL", "").strip()
 SUPABASE_PASSWORD: str = os.getenv("SUPABASE_PASSWORD", "")
 # 匿名サインインのログイン情報（自分のIDと、ログインし直すための鍵）。GitHub に上げない data/ に置く
 SUPABASE_SESSION_PATH: Path = DATA_DIR / "supabase_session.json"
+# Supabase に送るか。.env の SYNC_ENABLED=0、または初めて開いたときに「送らない」を選ぶと送らない（記録と計算はパソコンの中で続く）
+SYNC_ENABLED: bool = os.getenv("SYNC_ENABLED", "1").strip() != "0" and load_settings().get("sync", True) is not False
+# 送らないときの、このパソコンだけの ID（Supabase の ID の代わり）
+LOCAL_USER_ID_PATH: Path = DATA_DIR / "local_user_id"
 KEYBOARD: str = os.getenv("KEYBOARD", "builtin").strip() or "builtin"
 DB_PATH: Path = _path(os.getenv("DB_PATH"), DATA_DIR / "fatigue.db")
 

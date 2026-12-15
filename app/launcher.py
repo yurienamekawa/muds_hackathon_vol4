@@ -1,0 +1,210 @@
+""".app を開いたときに動くところ（Issue #41）。
+
+1. 2つ目の起動なら何もせず終わる
+2. 初めて開いたとき：何を取るか・何に使うかを出して同意してもらう。データを送るか送らないかを選んでもらう
+3. 「入力監視」が許可されていなければ、設定画面を開いて案内して終わる（オンにしたら開き直してもらう）
+4. 記録・API（core）を別のプログラムとして起動する。落ちたら3回まで起動し直す
+5. このプログラムでメニューバーを出す。メニューバーの「終了」で記録も止める
+
+python で試すとき（.app にしなくても同じ流れを試せる）:
+    python app_main.py
+"""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from core import config
+from core import single_instance
+from app.launch import role_cmd
+
+log = logging.getLogger("app.launcher")
+
+TITLE = config.APP_NAME
+LOG_DIR = config.DATA_DIR / "logs"
+CORE_RESTARTS = 3                         # 記録が落ちたときに起動し直す回数
+LAUNCH_AGENT_LABEL = "jp.muds.fatigue-log"
+LAUNCH_AGENT_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
+INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+
+CONSENT_TEXT = (
+    "fatigue-log は、キーボードとマウスの使い方から、今の疲れ具合を推定するアプリです。\n\n"
+    "記録するもの：キーを押した・離した時刻と種類（文字／削除／Enter など）、"
+    "マウスのクリック・スクロール・位置、使っているアプリの名前、スリープの時間、疲れ度合いの答え\n\n"
+    "記録しないもの：打った文字、画面、サイト、ファイルの中身\n\n"
+    "記録はこの Mac の中に保存します。メニューバーの「一時停止」でいつでも止められます。"
+)
+SYNC_TEXT = (
+    "研究への協力として、記録をチーム（Supabase）に送りますか？\n\n"
+    "送るのは名前やメールアドレスのない番号つきの記録だけで、研究が終わったら消します。\n"
+    "送らなくても、アプリの機能はすべて使えます（あとから変えるときはチームに相談してください）。"
+)
+PERMISSION_TEXT = (
+    "記録には「入力監視」の許可が必要です。\n\n"
+    "「設定を開く」を押して、一覧の fatigue-log をオンにしてください。"
+    "オンにすると「終了して再度開く」と出るので、それを押せば記録が始まります。"
+)
+
+
+# ----------------------------------------------------------------------
+# Mac のダイアログ（osascript）
+# ----------------------------------------------------------------------
+def _q(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def dialog(text: str, buttons: list[str], default: str, cancel: str | None = None) -> str | None:
+    """ボタンつきのダイアログを出して、押されたボタンの名前を返す。やめた・出せなかったら None。"""
+    script = (
+        f"display dialog {_q(text)} with title {_q(TITLE)} "
+        f"buttons {{{', '.join(_q(b) for b in buttons)}}} default button {_q(default)}"
+        + (f" cancel button {_q(cancel)}" if cancel else "")
+        + " with icon note"
+    )
+    try:
+        out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0:
+        return None
+    # 出力は「button returned:同意して始める」
+    return out.stdout.strip().split("button returned:", 1)[-1].strip() or None
+
+
+# ----------------------------------------------------------------------
+# 1. 初めて開いたときの同意
+# ----------------------------------------------------------------------
+def ensure_consent() -> bool:
+    """同意済みなら True。初めてなら聞く。やめたら False。"""
+    settings = config.load_settings()
+    if settings.get("consent_ms"):
+        return True
+    if dialog(CONSENT_TEXT, ["やめる", "同意して始める"], "同意して始める", cancel="やめる") != "同意して始める":
+        return False
+    sync = dialog(SYNC_TEXT, ["送らない", "送る"], "送る") == "送る"
+    config.save_settings({"consent_ms": int(time.time() * 1000), "sync": sync})
+    set_login_item(True)          # 次から Mac を起動したら自動で始まるようにする（メニューで外せる）
+    return True
+
+
+# ----------------------------------------------------------------------
+# 2. 入力監視の許可
+# ----------------------------------------------------------------------
+def ensure_permission() -> bool:
+    """「入力監視」が許可されていれば True。なければ一覧に追加して設定画面を案内し、False。"""
+    from core.logger.input_tap import has_input_monitoring_permission
+
+    if has_input_monitoring_permission(ask=True):       # ask=True で、一覧に fatigue-log が出る
+        return True
+    if dialog(PERMISSION_TEXT, ["あとで", "設定を開く"], "設定を開く") == "設定を開く":
+        subprocess.run(["open", INPUT_MONITORING_URL], check=False)
+    return False
+
+
+# ----------------------------------------------------------------------
+# 3. Mac を起動したら自動で開く（ログイン時に起動）
+# ----------------------------------------------------------------------
+def app_bundle_path() -> Path | None:
+    """.app のフォルダ（…/fatigue-log.app）。.app でないときは None。"""
+    if not config.FROZEN:
+        return None
+    for p in Path(sys.executable).resolve().parents:
+        if p.suffix == ".app":
+            return p
+    return None
+
+
+def login_item_enabled() -> bool:
+    return LAUNCH_AGENT_PATH.exists()
+
+
+def set_login_item(on: bool) -> bool:
+    """ログイン時に .app を開く設定（~/Library/LaunchAgents）をつける／外す。.app でないときは何もしない。"""
+    import plistlib
+
+    bundle = app_bundle_path()
+    if bundle is None:
+        return False
+    if on:
+        LAUNCH_AGENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LAUNCH_AGENT_PATH.write_bytes(plistlib.dumps({
+            "Label": LAUNCH_AGENT_LABEL,
+            "ProgramArguments": ["/usr/bin/open", "-a", str(bundle)],
+            "RunAtLoad": True,
+        }))
+    else:
+        LAUNCH_AGENT_PATH.unlink(missing_ok=True)
+    return True
+
+
+# ----------------------------------------------------------------------
+# 4. 記録（core）を別のプログラムとして動かす
+# ----------------------------------------------------------------------
+class CoreProcess:
+    """記録・API を別のプログラムとして起動し、落ちたら起動し直す。ログは logs/core.log。"""
+
+    def __init__(self) -> None:
+        self.proc: subprocess.Popen | None = None
+        self._stopping = False
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, name="core-process", daemon=True)
+        self._thread.start()
+
+    def _loop(self) -> None:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        for attempt in range(CORE_RESTARTS + 1):
+            with open(LOG_DIR / "core.log", "a", encoding="utf-8") as logf:
+                self.proc = subprocess.Popen(role_cmd("core", "run"), stdout=logf, stderr=subprocess.STDOUT)
+                code = self.proc.wait()
+            if self._stopping or code == 0:
+                return
+            log.warning("記録が止まりました（終了コード %s）。%s", code,
+                        "起動し直します" if attempt < CORE_RESTARTS else "あきらめます")
+            time.sleep(3)
+
+    def stop(self) -> None:
+        self._stopping = True
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+
+# ----------------------------------------------------------------------
+def run() -> int:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S",
+        handlers=[logging.FileHandler(LOG_DIR / "app.log", encoding="utf-8"), logging.StreamHandler()],
+    )
+    if sys.platform != "darwin":
+        log.error("Mac でだけ動きます")
+        return 1
+    if not single_instance.acquire("app"):
+        log.info("もう開いています")
+        return 0
+    if not ensure_consent():
+        log.info("同意されなかったので終わります")
+        return 0
+    if not ensure_permission():
+        log.info("入力監視が許可されていないので終わります（オンにしてから開き直す）")
+        return 0
+
+    core = CoreProcess()
+    core.start()
+    try:
+        from menubar.app import MenubarApp
+
+        MenubarApp(app_mode=True, login_item=(login_item_enabled, set_login_item)).run()
+    finally:
+        core.stop()
+    return 0
