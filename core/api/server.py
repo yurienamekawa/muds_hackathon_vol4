@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 from pathlib import Path
 
@@ -98,17 +99,33 @@ class ApiServer:
         import uvicorn
 
         self.db = db
+        self.host = host
+        self.port = port
         self._server = uvicorn.Server(uvicorn.Config(create_app(db), host=host, port=port, log_level="warning"))
         self._server.install_signal_handlers = lambda: None   # Ctrl+C は core.main が受け取る
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        self._api_socket: socket.socket | None = None
 
     def start(self) -> None:
-        for name, target in (("api", self._server.run), ("pipeline", self._pipeline_loop)):
+        api_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            api_socket.bind((self.host, self.port))
+            api_socket.listen(socket.SOMAXCONN)
+        except OSError:
+            api_socket.close()
+            log.info("API のポート %s:%d は使用中のため、このプロセスでは API を起動しません", self.host, self.port)
+        else:
+            self._api_socket = api_socket
+            t = threading.Thread(target=self._server.run, kwargs={"sockets": [api_socket]}, name="api", daemon=True)
+            t.start()
+            self._threads.append(t)
+            log.info("API: http://%s:%d/status  画面: http://%s:%d/ui/", self.host, self.port, self.host, self.port)
+
+        for name, target in (("pipeline", self._pipeline_loop),):
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
             self._threads.append(t)
-        log.info("API: http://%s:%d/status  画面: http://%s:%d/ui/", HOST, PORT, HOST, PORT)
 
     def _pipeline_loop(self) -> None:
         while True:

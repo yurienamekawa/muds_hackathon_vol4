@@ -10,6 +10,7 @@ pyobjc-framework-ApplicationServices==13.1
 # Supabaseへの送信、設定の読み込み
 supabase==2.34.1
 python-dotenv==1.2.4
+truststore==0.10.5
 
 # 特徴とスコアの計算
 pandas==3.1.2

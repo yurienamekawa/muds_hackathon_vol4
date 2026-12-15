@@ -48,8 +48,28 @@ class MenubarViewTest(unittest.TestCase):
         (Path(self.tmp.name) / "offline.png").write_bytes(b"")
         v = view.render(OK)
         self.assertTrue(v["icon"].endswith("tired.png"))
-        self.assertEqual(v["title"], "6.2")                  # 画像があるときは数字だけ
+        self.assertEqual(len(v["frames"]), 1)
+        self.assertEqual(v["interval"], 0.0)
+        self.assertEqual(v["title"], "")                     # 画像があるときはアイコンのみ（数字は出さない）
         self.assertEqual(view.render(None)["title"], "")
+
+    def test_animation_frames_when_second_frame_present(self):
+        (Path(self.tmp.name) / "tired.png").write_bytes(b"")
+        (Path(self.tmp.name) / "tired_2.png").write_bytes(b"")
+        v = view.render(OK)
+        self.assertEqual(len(v["frames"]), 2)
+        self.assertTrue(v["frames"][0].endswith("tired.png"))
+        self.assertTrue(v["frames"][1].endswith("tired_2.png"))
+        self.assertGreater(v["interval"], 0.0)
+
+
+class MenubarIconsAssetTest(unittest.TestCase):
+    def test_five_level_animated_icons_exist(self):
+        for lv in ("calm", "slightly_tired", "tired", "very_tired", "exhausted"):
+            v = view.render({**OK, "level": lv})
+            self.assertIsNotNone(v["icon"], f"{lv}.png が見つかりません")
+            self.assertEqual(len(v["frames"]), 2, f"{lv} は2コマ画像が必要です")
+            self.assertGreater(v["interval"], 0.0)
 
 
 if __name__ == "__main__":

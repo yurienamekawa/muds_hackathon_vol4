@@ -17,6 +17,10 @@ import signal
 import sys
 from datetime import datetime
 
+import truststore
+
+truststore.inject_into_ssl()
+
 from core import config
 from core.storage.db import TIME_COLUMNS, Database, now_ms
 
