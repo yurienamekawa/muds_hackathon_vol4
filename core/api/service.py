@@ -87,6 +87,22 @@ class Service:
             log.exception("get_latest_score でエラー")
             return None
 
+    def _learning(self) -> dict:
+        """基準（#9）ができるまでの進み具合。#9 の「最初の記録から1日」「判定保留でない分が120分」に合わせる。
+
+        eta_ms：1日たつ時刻（判定保留でない最初の分 + 1日）。まだ1分もなければ None
+        """
+        with self.db._lock:
+            first_ms, n = self.db._conn.execute(
+                "SELECT MIN(minute_ms), COUNT(*) FROM features_1min WHERE user_id = ? AND pending = 0",
+                (self.user_id,),
+            ).fetchone()
+        return {
+            "eta_ms": None if first_ms is None else int(first_ms) + config.BASELINE_MIN_DAYS * DAY_MS,
+            "minutes": int(n or 0),
+            "minutes_needed": config.BASELINE_MIN_MINUTES,
+        }
+
     def status(self) -> dict:
         s = self._latest_score() or {}
         baseline_ready = bool(s.get("baseline_ready", bool(s)))
@@ -104,6 +120,8 @@ class Service:
             "baseline_ready": baseline_ready,
             "updated_ms": _clean(s.get("minute_ms") or s.get("updated_ms")),
             "recording": self.recording(),
+            # 基準がまだないときだけ：いつごろスコアが出るか（ある間は None）
+            "learning": None if baseline_ready else self._learning(),
         }
 
     # ------------------------------------------------------------------
@@ -142,7 +160,7 @@ class Service:
 
     def metrics(self) -> dict:
         get_baseline = _optional("baseline", "get_baseline")
-        base = get_baseline(self.user_id) if get_baseline else None
+        base = get_baseline(self.user_id, db_path=self.db.path) if get_baseline else None
         feat = self._latest_features() or {}
         out = []
         for m in METRICS:
@@ -231,6 +249,7 @@ class Service:
 # 1分ごとの計算（#8 → #9 → #10 → #11）
 # ----------------------------------------------------------------------
 # 最後に基準（#9）を作り直そうとした時刻（user_id ごと）。起動した直後は1回目をすぐ行う
+# まだ基準が1つもないあいだは、毎分ためす（条件がそろったらすぐスコアに切り替わるように）
 _last_baseline_ms: dict[str, int] = {}
 
 
@@ -247,9 +266,11 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
         df = compute(db.user_id, start, now, db_path=db.path)
         done["features"] = save(df, db_path=db.path)
     update_base = _optional("baseline", "update_baseline")
+    get_base = _optional("baseline", "get_baseline")
     last = _last_baseline_ms.get(db.user_id)
-    if update_base and (last is None or now - last >= config.BASELINE_UPDATE_MIN * MIN_MS):
-        _last_baseline_ms[db.user_id] = now      # 失敗しても、次に試すのは1時間後
+    no_baseline_yet = get_base is not None and get_base(db.user_id, db_path=db.path) is None
+    if update_base and (last is None or no_baseline_yet or now - last >= config.BASELINE_UPDATE_MIN * MIN_MS):
+        _last_baseline_ms[db.user_id] = now      # 失敗しても、次に試すのは1時間後（基準がまだないときは1分後）
         try:
             # データが足りないうちは None（何も書かない）
             done["baseline"] = update_base(db.user_id, now_ms=now, db_path=db.path) is not None

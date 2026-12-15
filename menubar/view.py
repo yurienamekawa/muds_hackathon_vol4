@@ -13,6 +13,7 @@ API の /status の結果 → アイコンの画像・アイコンの横の文�
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from core import config
@@ -71,6 +72,16 @@ def _fmt_score(score) -> str:
     return f"{score:.1f}" if isinstance(score, float) and not score.is_integer() else str(int(score))
 
 
+def _learning_line(learning: dict | None) -> str:
+    """基準ができるまでの目安（/status の learning）を1行に。わからなければ前と同じ言葉。"""
+    if not learning or learning.get("eta_ms") is None:
+        return "1〜2日使うとスコアが出ます"
+    eta = datetime.fromtimestamp(learning["eta_ms"] / 1000)
+    when = eta.strftime("%H:%M") if eta.date() == datetime.now().date() else eta.strftime("%m/%d %H:%M")
+    left = max(0, int(learning.get("minutes_needed", 0)) - int(learning.get("minutes", 0)))
+    return f"{when}ごろからスコアが出ます" + (f"（あと{left}分ぶん打つと）" if left else "")
+
+
 def render(status: dict | None) -> dict:
     """/status の結果から、メニューバーの表示を決める。status が None なら本体が動いていない。
 
@@ -88,7 +99,7 @@ def render(status: dict | None) -> dict:
     elif not status.get("recording", True):
         state, lines, recording = "paused", ["記録を一時停止しています"], False
     elif not status.get("baseline_ready"):
-        state, lines, recording = "learning", ["普段のあなたを覚えています", "1〜2日使うとスコアが出ます"], True
+        state, lines, recording = "learning", ["普段のあなたを覚えています", _learning_line(status.get("learning"))], True
     elif status.get("pending") or status.get("level") is None:
         state, lines, recording = "pending", ["打鍵が少ないので判定を保留しています"], True
     else:

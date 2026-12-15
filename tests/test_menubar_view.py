@@ -28,6 +28,9 @@ class MenubarViewTest(unittest.TestCase):
         self.assertEqual(view.render(None)["state"], "offline")
         self.assertEqual(view.render({**OK, "recording": False})["state"], "paused")
         self.assertEqual(view.render({**OK, "baseline_ready": False})["state"], "learning")
+        lines = view.render({**OK, "baseline_ready": False,
+                             "learning": {"eta_ms": 1_765_000_000_000, "minutes": 100, "minutes_needed": 120}})["lines"]
+        self.assertIn("ごろからスコアが出ます（あと20分ぶん打つと）", lines[1])
         self.assertEqual(view.render({**OK, "pending": True, "level": None})["state"], "pending")
         v = view.render(OK)
         self.assertEqual(v["state"], "score")

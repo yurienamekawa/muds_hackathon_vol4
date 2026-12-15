@@ -1,5 +1,6 @@
 // スコアが出ないとき（本体につながらない・一時停止・普段を覚えている・判定保留）の案内
 import { esc } from "./util.js";
+import { learningText } from "../format.js";
 
 // props: { error, status }。出すものがなければ空にする
 export function renderStatusMessage(el, { error, status }) {
@@ -15,7 +16,7 @@ export function renderStatusMessage(el, { error, status }) {
     body = "記録を止めています";
   } else if (status && !status.baselineReady) {
     title = "普段を覚えています";
-    body = "1〜2日使うと、普段とのちがいからスコアが出ます";
+    body = learningText(status.learning);
   } else if (status && status.pending) {
     title = "判定保留";
     body = "打鍵が少ないので、もう少し使うとスコアが出ます";

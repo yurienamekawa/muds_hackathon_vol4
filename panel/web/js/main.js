@@ -2,6 +2,7 @@
 // 部品は「データを受け取って描くだけ」。ボタンが押されたら store の actions を呼ぶ。
 
 import { actions, subscribe } from "./store.js";
+import { MOCK } from "./api.js";
 import { renderStatusMessage } from "./components/StatusMessage.js";
 import { renderScoreCard } from "./components/ScoreCard.js";
 import { renderTodayChart } from "./components/TodayChart.js";
@@ -25,6 +26,14 @@ function render(state) {
   } else {
     renderRulerView($("ruler"), state, () => actions.setView("home"));
   }
+}
+
+// ?mock=1 のときは、本物の記録ではないことが一目でわかるように帯を出す
+if (MOCK) {
+  const tag = document.createElement("p");
+  tag.className = "panel__mock";
+  tag.textContent = "仮のデータで表示中（?mock=1）";
+  document.querySelector(".panel").prepend(tag);
 }
 
 $("pause").onclick = () => actions.togglePause();
