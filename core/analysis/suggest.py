@@ -6,11 +6,15 @@
 - 同じ提案が何度も切り替わらないよう、一度出した提案は SUGGEST_HOLD_MIN 分は変えない
   （「休む」に変わるときだけは、すぐ変える）
 - 出した提案と「やってみる」を押したかを suggestions テーブルに残す
+- クラスルームの課題（#36）を渡すと、まだ出していない一番〆切の近い課題を `assignment` として足す。
+  疲れの段階 × 〆切までの残り時間で言い方を変える（config.py の ASSIGNMENT_TEXT）。
+  課題名・授業名は suggestions テーブルには書かない（Supabase に送らないため）
 
 使い方:
     suggest("tired")                                  対応表だけ（保存しない）
     suggest("tired", user_id=uid, db_path=path)       出した提案を保存し、id つきで返す
     record_try(uid, {"id": 12})                       「やってみる」を押した
+    suggest("calm", assignments=[...], now=t)         課題つき（assignments は core.classroom の形）
 """
 
 from __future__ import annotations
@@ -36,6 +40,25 @@ def _card(kind: str, **extra: Any) -> dict:
     return {**extra, "kind": kind, "title": text["title"], "detail": text["detail"], "examples": list(text["examples"])}
 
 
+def pick_assignment(level: str, assignments: list[dict] | None, now: int) -> dict | None:
+    """まだ出していない、〆切が今〜ASSIGNMENT_DAYS_AHEAD 日後の課題から、一番〆切の近いものを1つ選ぶ。"""
+    texts = config.ASSIGNMENT_TEXT.get(level)
+    if not assignments or texts is None:
+        return None
+    until = now + config.ASSIGNMENT_DAYS_AHEAD * 24 * 3_600_000
+    left = [a for a in assignments if not a.get("submitted") and now <= a["due_ms"] <= until]
+    if not left:
+        return None
+    a = min(left, key=lambda a: a["due_ms"])
+    hours_left = (a["due_ms"] - now) / 3_600_000
+    urgent = hours_left < config.ASSIGNMENT_URGENT_HOURS
+    return {
+        "id": a["id"], "title": a["title"], "course": a["course"], "due_ms": a["due_ms"],
+        "hours_left": round(hours_left, 1), "urgent": urgent, "link": a["link"],
+        "message": texts["urgent" if urgent else "relaxed"],
+    }
+
+
 def _connect(db_path: Path | str | None) -> sqlite3.Connection:
     from core.storage.db import SCHEMA_PATH
 
@@ -48,18 +71,26 @@ def _connect(db_path: Path | str | None) -> sqlite3.Connection:
 
 
 def suggest(level: str, user_id: str | None = None, db_path: Path | str | None = None,
-            now: int | None = None) -> dict | None:
+            now: int | None = None, assignments: list[dict] | None = None) -> dict | None:
     """疲れの段階から提案を1つ返す。知らない段階（判定保留など）なら None。
 
     user_id を渡すと、出した提案を suggestions に残し、返す dict に id と shown_ms がつく。
+    assignments（クラスルームの課題）を渡すと、返す dict に assignment（課題1つ、なければ None）がつく。
     """
     if level not in config.SUGGEST_BY_LEVEL:
         return None
+    now = now if now is not None else now_ms()
+    card = _suggest_card(level, user_id, db_path, now)
+    # 課題は毎回選びなおす（提出したらすぐ消えるように）。提案の保持（10分）とは別
+    card["assignment"] = pick_assignment(level, assignments, now)
+    return card
+
+
+def _suggest_card(level: str, user_id: str | None, db_path: Path | str | None, now: int) -> dict:
     kind = config.SUGGEST_BY_LEVEL[level]
     if user_id is None:
         return _card(kind, level=level)
 
-    now = now if now is not None else now_ms()
     conn = _connect(db_path)
     try:
         last = conn.execute(

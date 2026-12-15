@@ -22,7 +22,8 @@ function render(state) {
   if (state.view === "home") {
     renderScoreCard($("score-card"), state, () => actions.setView("ruler"));
     renderTodayChart($("today-chart"), state);
-    renderSuggestionCard($("suggestion-card"), state, () => actions.trySuggestion());
+    renderSuggestionCard($("suggestion-card"), state, () => actions.trySuggestion(),
+      () => actions.openAssignment());
   } else {
     renderRulerView($("ruler"), state, () => actions.setView("home"));
   }

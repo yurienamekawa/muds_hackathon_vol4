@@ -99,7 +99,12 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   "suggestion": {
     "id": 12, "kind": "tidy", "level": "tired", "shown_ms": 1765608000000, "tried": false,
     "title": "片付ける作業", "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
-    "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"]
+    "examples": ["メールやチャットの返信", "ファイルの整理", "明日やることを書き出す"],
+    "assignment": {
+      "id": "123:456", "title": "レポート第3回", "course": "統計学Ⅱ", "due_ms": 1765626000000,
+      "hours_left": 5.0, "urgent": true, "link": "https://classroom.google.com/c/.../a/.../details",
+      "message": "〆切が近いです。まずは提出できる形にするところまで進めましょう"
+    }
   }
 }
 ```
@@ -107,6 +112,15 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - 一度出した提案は10分は変えない（「休む」に変わるときだけすぐ変わる）。同じ提案のあいだは `id` も同じ
 - `tried`：「やってみる」をもう押したか
 - スコアが出ていないとき（判定保留、基準がまだない）は `"suggestion": null`
+- `assignment`：クラスルームの課題（#36、docs/classroom.md）。まだ出していない、〆切が今〜7日後の課題のうち一番近いもの。なければ `null`
+  - `hours_left`：〆切までの残り時間（時間、小数1桁）。`urgent`：24時間を切っているか
+  - `message`：疲れの段階 × `urgent` で変わる勧め方（core/config.py の ASSIGNMENT_TEXT）
+  - 課題は毎回選びなおす（提出すると、次に取りなおしたとき＝最大1時間後に消える）。提案の10分の保持とは別
+
+### 課題を開く　`POST /assignments/open`
+送るもの：`{ "id": "123:456" }`　返すもの：`{ "ok": true, "id": "123:456" }`
+本体が、その課題のクラスルームのページをいつものブラウザで開く（パネルの WebKit からは直接開けないため）。
+クラスルーム（`https://classroom.google.com/`）以外の URL は開かない。id がないと 400、見つからないと 404。
 
 ### 「やってみる」を押した　`POST /suggestion/try`
 送るもの：`{ "id": 12 }`　返すもの：`{ "ok": true, "id": 12 }`（id がないと 400、見つからないと 404）
@@ -180,6 +194,7 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `score.get_scores(user_id, from_ms, to_ms, db_path) -> list[dict]` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
 | `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
 | `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
+| `classroom.load_assignments(now)` ／ `classroom.open_in_browser(id, now)` | #36 | `/suggestion` の `assignment`、`/assignments/open` |
 | `detail.detail(user_id, now_ms, db_path)` ／ `detail.breaks(user_id, from_ms, to_ms, db_path)` | #17 | `/detail`、`/breaks` |
 
 ## 未決のこと
