@@ -58,6 +58,14 @@ def create_app(db: Database) -> FastAPI:
     def metrics():
         return svc.metrics()
 
+    @app.get("/detail")
+    def detail():
+        return svc.detail()
+
+    @app.get("/breaks")
+    def breaks(from_ms: int | None = None, to_ms: int | None = None):
+        return svc.breaks(from_ms, to_ms)
+
     @app.get("/suggestion")
     def suggestion():
         return svc.suggestion()

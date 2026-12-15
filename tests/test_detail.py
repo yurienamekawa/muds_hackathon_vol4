@@ -1,0 +1,230 @@
+"""詳細画面の中身のテスト（Issue #17）：疲れ方のタイプ、疲れやすい時間、明日の予測、今日の休憩。
+
+    python -m unittest tests.test_detail
+"""
+
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from core import config
+from core.analysis import detail
+from core.storage.db import Database
+
+JST = ZoneInfo("Asia/Tokyo")
+MIN_MS = 60_000
+DAY_MS = 24 * 60 * MIN_MS
+
+# 普段：打ち間違い 8%、キー間隔 240ms など（MAD はどれも小さめ）
+BASE = {
+    "delete_rate": (0.08, 0.02), "iki_median_ms": (240.0, 20.0), "iki_iqr_ms": (110.0, 15.0),
+    "hold_median_ms": (90.0, 6.0), "long_pause_count": (4.0, 1.0), "app_switch_count": (10.0, 2.0),
+}
+NORMAL = {m: med for m, (med, _) in BASE.items()}
+
+
+def jst(y, mo, d, h=0, mi=0) -> int:
+    return int(datetime(y, mo, d, h, mi, tzinfo=JST).timestamp() * 1000)
+
+
+NOW = jst(2026, 12, 15, 18, 0)          # 火曜の18時 → 明日は水曜
+
+
+class DetailTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "t.db"
+        Database(user_id="test", path=self.path).close()
+        self.conn = sqlite3.connect(self.path)
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    # --- データを入れる -------------------------------------------------
+    def baseline(self):
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO baseline (user_id, metric, median, mad, n_minutes, from_ms, to_ms, created_ms) "
+                "VALUES ('test', ?, ?, ?, 500, 0, 0, 0)",
+                [(m, med, mad) for m, (med, mad) in BASE.items()],
+            )
+
+    def minutes(self, start_ms, n, score=None, **feat):
+        """start_ms から n 分ぶん、features_1min（と score があれば scores）を入れる。"""
+        values = {**NORMAL, **feat}
+        cols = list(values)
+        with self.conn:
+            for i in range(n):
+                t = start_ms + i * MIN_MS
+                self.conn.execute(
+                    f"INSERT OR REPLACE INTO features_1min (user_id, minute_ms, active_ms, n_keys, pending, {', '.join(cols)}) "
+                    f"VALUES ('test', ?, 900000, 300, 0, {', '.join('?' * len(cols))})",
+                    (t, *[values[c] for c in cols]),
+                )
+                if score is not None:
+                    self.conn.execute(
+                        "INSERT OR REPLACE INTO scores (user_id, minute_ms, score, level, pending) "
+                        "VALUES ('test', ?, ?, 'tired', 0)", (t, score))
+
+    def scores(self, start_ms, n, score):
+        with self.conn:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO scores (user_id, minute_ms, score, level, pending) VALUES ('test', ?, ?, 'tired', 0)",
+                [(start_ms + i * MIN_MS, score) for i in range(n)])
+
+    def gap(self, start_ms, end_ms, reason="paused"):
+        with self.conn:
+            self.conn.execute("INSERT INTO gaps (user_id, start_ms, end_ms, reason) VALUES ('test', ?, ?, ?)",
+                              (start_ms, end_ms, reason))
+
+    def report(self, answer_ms, fatigue):
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO self_reports (user_id, prompt_ms, answer_ms, fatigue, response) "
+                "VALUES ('test', ?, ?, ?, 'answered')", (answer_ms, answer_ms, fatigue))
+
+    # --- 疲れ方のタイプ -------------------------------------------------
+    def test_type_learning_without_baseline(self):
+        """基準がないうちは「判定中」。"""
+        self.minutes(NOW - 60 * MIN_MS, 40, score=70, delete_rate=0.16)
+        t = detail.fatigue_type("test", NOW, db_path=self.path)
+        self.assertEqual(t["status"], "learning")
+        self.assertIsNone(t["metric"])
+
+    def test_type_learning_with_few_tired_minutes(self):
+        """疲れているときが30分より少ないうちは「判定中」。"""
+        self.baseline()
+        self.minutes(NOW - 60 * MIN_MS, 10, score=70, delete_rate=0.16)
+        t = detail.fatigue_type("test", NOW, db_path=self.path)
+        self.assertEqual(t["status"], "learning")
+        self.assertEqual(t["tired_minutes"], 10)
+
+    def test_type_from_high_scores(self):
+        """スコアが高い分で、普段からいちばんズレた指標がタイプになる。普段どおりの分は数えない。"""
+        self.baseline()
+        self.minutes(NOW - 300 * MIN_MS, 120, score=20, app_switch_count=20)   # 元気なときのズレは関係ない
+        self.minutes(NOW - 100 * MIN_MS, 40, score=70, delete_rate=0.12, app_switch_count=12)
+        t = detail.fatigue_type("test", NOW, db_path=self.path)
+        self.assertEqual(t["status"], "ready")
+        self.assertEqual(t["metric"], "delete_rate")
+        self.assertEqual(t["tired_minutes"], 40)
+        self.assertAlmostEqual(t["z"]["delete_rate"], 2.0)
+
+    def test_type_from_self_report(self):
+        """スコアが低くても、自己申告が高かった前の15分は「疲れているとき」に入る。"""
+        self.baseline()
+        for k in range(3):                   # 3回 × 15分 = 45分
+            start = NOW - (k + 1) * 120 * MIN_MS
+            self.minutes(start, 15, score=30, iki_median_ms=300.0)
+            self.report(start + 14 * MIN_MS + 20_000, 80)
+        self.minutes(NOW - 30 * MIN_MS, 20, score=30, hold_median_ms=120.0)      # 自己申告なし → 入らない
+        t = detail.fatigue_type("test", NOW, db_path=self.path)
+        self.assertEqual(t["tired_minutes"], 45)
+        self.assertEqual(t["metric"], "iki_median_ms")
+
+    def test_type_not_decided_when_nothing_deviates(self):
+        """疲れているときも普段どおりなら、まだ決めない。"""
+        self.baseline()
+        self.minutes(NOW - 100 * MIN_MS, 40, score=70)
+        self.assertEqual(detail.fatigue_type("test", NOW, db_path=self.path)["status"], "learning")
+
+    # --- 疲れやすい時間 -------------------------------------------------
+    def test_peak_hours(self):
+        """時間帯（日本時間）ごとの平均。一番高い時間帯がピークで、濃さは0〜3。"""
+        for day in (13, 14):
+            self.scores(jst(2026, 12, day, 9), 60, 20)
+            self.scores(jst(2026, 12, day, 12), 60, 40)
+            self.scores(jst(2026, 12, day, 15), 60, 70)
+        p = detail.peak_hours("test", NOW, db_path=self.path)
+        self.assertEqual(p["status"], "ready")
+        self.assertEqual(p["peak_hour"], 15)
+        by_hour = {h["hour"]: h for h in p["hours"]}
+        self.assertEqual(len(p["hours"]), 12)
+        self.assertEqual(by_hour[15]["level"], 3)
+        self.assertEqual(by_hour[9]["level"], 0)
+        self.assertEqual(by_hour[12]["level"], 1)
+        self.assertIsNone(by_hour[10]["mean"])
+        self.assertEqual(by_hour[9]["minutes"], 120)
+
+    def test_peak_hours_learning(self):
+        self.scores(jst(2026, 12, 15, 10), 30, 50)
+        p = detail.peak_hours("test", NOW, db_path=self.path)
+        self.assertEqual(p["status"], "learning")
+        self.assertIsNone(p["peak_hour"])
+
+    # --- 明日の予測 -----------------------------------------------------
+    def test_forecast_uses_same_weekday(self):
+        """明日（水曜）の予測は、過去の水曜だけの平均。ほかの曜日は使わない。"""
+        for day in (2, 9):                   # 12/2・12/9 は水曜
+            self.scores(jst(2026, 12, day, 10), 60, 30)
+            self.scores(jst(2026, 12, day, 17), 60, 70 if day == 9 else 74)
+        self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）は使わない
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "ready")
+        self.assertEqual(f["date"], "2026-12-16")
+        self.assertEqual(f["weekday"], 2)
+        self.assertEqual(f["days"], 2)
+        hours = {h["hour"]: h for h in f["hours"]}
+        self.assertEqual(hours[10]["mean"], 30.0)
+        self.assertEqual(hours[17]["mean"], 72.0)
+        self.assertEqual((hours[17]["low"], hours[17]["high"]), (70.0, 74.0))
+        self.assertIsNone(hours[12]["mean"])
+        self.assertEqual(f["peak"], {"hour": 17, "score": 72.0})
+        self.assertEqual(f["threshold"], 60.0)
+        self.assertEqual(f["events"], [])
+
+    def test_forecast_learning(self):
+        """同じ曜日のデータがないうちは「データをためています」（learning）。"""
+        self.scores(jst(2026, 12, 15, 10), 120, 40)
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "learning")
+        self.assertIsNone(f["peak"])
+
+    def test_forecast_rest_hour(self):
+        """作業の途中で記録が止まっていた時間帯が rest_hour。朝・夜の止まりは数えない。"""
+        day = (2026, 12, 9)
+        self.scores(jst(*day, 9), 180, 30)       # 9〜12時
+        self.scores(jst(*day, 13), 300, 50)      # 13〜18時
+        self.gap(jst(*day, 12), jst(*day, 13), "sleep")             # 昼休み
+        self.gap(jst(*day, 0), jst(*day, 9), "app_off")             # 朝（作業の前）
+        self.gap(jst(*day, 18), jst(*day, 23, 59), "app_off")       # 夜（作業のあと）
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["rest_hour"], 12)
+
+    # --- 今日の休憩 -----------------------------------------------------
+    def test_breaks(self):
+        """5分以上の止まりだけ。終わっていない止まりは end_ms が空。"""
+        self.gap(NOW - 300 * MIN_MS, NOW - 290 * MIN_MS, "paused")
+        self.gap(NOW - 200 * MIN_MS, NOW - 198 * MIN_MS, "sleep")   # 2分 → 出さない
+        self.gap(NOW - 10 * MIN_MS, None, "paused")
+        b = detail.breaks("test", NOW - DAY_MS, NOW, db_path=self.path)
+        self.assertEqual(b, [
+            {"start_ms": NOW - 300 * MIN_MS, "end_ms": NOW - 290 * MIN_MS, "reason": "paused"},
+            {"start_ms": NOW - 10 * MIN_MS, "end_ms": None, "reason": "paused"},
+        ])
+
+    # --- DB を壊さない ---------------------------------------------------
+    def test_read_only(self):
+        """読み取り専用で開く。空の DB でも落ちず、何も書かない。"""
+        before = self.path.stat().st_mtime_ns
+        d = detail.detail("test", NOW, db_path=self.path)
+        self.assertEqual(d["fatigue_type"]["status"], "learning")
+        self.assertEqual(d["peak_hours"]["status"], "learning")
+        self.assertEqual(d["forecast"]["status"], "learning")
+        self.assertEqual(self.path.stat().st_mtime_ns, before)
+        conn = detail._connect(self.path)
+        with self.assertRaises(sqlite3.OperationalError):
+            conn.execute("DELETE FROM scores")
+        conn.close()
+
+    def test_constants(self):
+        self.assertEqual(len(config.DETAIL_PEAK_HOURS), 12)
+        self.assertEqual(len(config.DETAIL_FORECAST_HOURS), 13)
+
+
+if __name__ == "__main__":
+    unittest.main()

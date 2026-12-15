@@ -12,7 +12,8 @@ export const state = {
   error: null,           // { code, message }。本体につながらないときなど
   status: null,          // getStatus() の結果
   history: [],           // getHistory() の結果（今日の推移）
-  metrics: null,         // getMetrics() の結果（ものさし）
+  detail: null,          // getDetail() の結果（詳細画面：タイプ、疲れやすい時間、明日の予測）
+  breaks: [],            // getBreaks() の結果（今日の休憩）
   suggestion: null,      // getSuggestion() の結果（null のこともある）
 };
 
@@ -41,13 +42,14 @@ function startOfTodayMs() {
 export const actions = {
   async refresh() {
     try {
-      const [status, history, suggestion] = await Promise.all([
+      const [status, history, suggestion, breaks] = await Promise.all([
         api.getStatus(),
         api.getHistory(startOfTodayMs(), Date.now()),
         api.getSuggestion(),
+        api.getBreaks(startOfTodayMs(), Date.now()),
       ]);
-      const metrics = state.view === "ruler" ? await api.getMetrics() : state.metrics;
-      set({ loading: false, error: null, status, history, suggestion, metrics });
+      const detail = state.view === "ruler" ? await api.getDetail() : state.detail;
+      set({ loading: false, error: null, status, history, suggestion, breaks, detail });
     } catch (e) {
       set({ loading: false, error: { code: e.code || "error", message: e.message } });
     }
@@ -57,7 +59,7 @@ export const actions = {
     set({ view });
     if (view === "ruler") {
       try {
-        set({ metrics: await api.getMetrics() });
+        set({ detail: await api.getDetail() });
       } catch (e) {
         set({ error: { code: e.code || "error", message: e.message } });
       }

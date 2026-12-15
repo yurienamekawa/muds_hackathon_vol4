@@ -94,6 +94,30 @@ class ServiceTest(unittest.TestCase):
             self.svc.history(T0, T0)
 
     # --- ものさし ------------------------------------------------------
+    def test_detail_and_breaks(self):
+        """詳細画面（#17）は core.analysis.detail の結果をそのまま返す。休憩は範囲を確かめる。"""
+        with fake_module("detail", detail=lambda uid, now, db_path: {"fatigue_type": {"status": "learning"}, "now": now},
+                         breaks=lambda uid, a, b, db_path: [{"start_ms": a, "end_ms": b, "reason": "paused"}]):
+            d = self.svc.detail(now=T0)
+            b = self.svc.breaks(T0 - 1000, T0)
+        self.assertJson(d)
+        self.assertEqual(d["now"], T0)
+        self.assertEqual(b, [{"start_ms": T0 - 1000, "end_ms": T0, "reason": "paused"}])
+        with self.assertRaises(ApiError):
+            self.svc.breaks(T0, T0)
+        with fake_module("detail"):
+            self.assertEqual(self.svc.breaks(T0 - 1000, T0), [])
+            with self.assertRaises(ApiError) as e:
+                self.svc.detail()
+        self.assertEqual(e.exception.status, 501)
+
+    def test_detail_with_real_db(self):
+        """本物の計算で、空の DB でも全部「判定中」で返る。"""
+        d = self.svc.detail()
+        self.assertJson(d)
+        self.assertEqual(d["forecast"]["status"], "learning")
+        self.assertEqual(self.svc.breaks(), [])
+
     def test_metrics(self):
         self.db._conn.execute(
             "INSERT INTO features_1min (user_id, minute_ms, active_ms, n_keys, delete_rate, iki_median_ms, iki_iqr_ms,"

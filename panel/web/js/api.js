@@ -75,6 +75,35 @@ export async function getMetrics() {
   };
 }
 
+// 詳細画面（#17）：疲れ方のタイプ、疲れやすい時間、明日の予測
+export async function getDetail() {
+  const d = await request("GET", "/detail");
+  const t = d.fatigue_type;
+  const p = d.peak_hours;
+  const f = d.forecast;
+  return {
+    fatigueType: { status: t.status, metric: t.metric, tiredMinutes: t.tired_minutes, minutesNeeded: t.minutes_needed },
+    peakHours: {
+      status: p.status, peakHour: p.peak_hour, minutes: p.minutes, minutesNeeded: p.minutes_needed,
+      hours: p.hours.map((h) => ({ hour: h.hour, mean: h.mean, level: h.level })),
+    },
+    forecast: {
+      status: f.status, weekday: f.weekday, days: f.days, minutes: f.minutes, minutesNeeded: f.minutes_needed,
+      threshold: f.threshold, peak: f.peak, restHour: f.rest_hour,
+      hours: f.hours.map((h) => ({ hour: h.hour, mean: h.mean, low: h.low, high: h.high })),
+      // 予定（#37 でカレンダーとつなぐまでは空）：[{ label, kind, startHour, endHour }]
+      events: (f.events || []).map((e) => ({ label: e.label, kind: e.kind, startHour: e.start_hour, endHour: e.end_hour })),
+    },
+  };
+}
+
+// 記録が止まっていた時間（休憩）。今日のグラフの「休憩」の線に使う
+export async function getBreaks(fromMs, toMs) {
+  const q = new URLSearchParams({ from_ms: fromMs, to_ms: toMs });
+  const rows = await request("GET", "/breaks?" + q);
+  return rows.map((r) => ({ startMs: r.start_ms, endMs: r.end_ms, reason: r.reason }));
+}
+
 export async function getSuggestion() {
   const r = await request("GET", "/suggestion");
   return r.suggestion; // null のこともある
@@ -164,6 +193,40 @@ function mock(method, path, body) {
         m("long_pause_count", 6, 4, 1.5),
         m("app_switch_count", 9, 10, 4),
       ],
+    });
+  }
+  if (base === "/breaks") {
+    if (!ready) return Promise.resolve([]);
+    const noon = new Date(now);
+    noon.setHours(12, 0, 0, 0);
+    const start = noon.getTime() < now - 30 * MIN ? noon.getTime() : now - 90 * MIN;
+    return Promise.resolve([{ start_ms: start, end_ms: start + 40 * MIN, reason: "sleep" }]);
+  }
+  if (base === "/detail") {
+    // 画面のデザインの見本の値（ゆめかさんのパネル #38）
+    const forecast = [22, 30, 39, 43, 36, 44, 54, 63, 72, 67, 55, 49, 42];
+    const peaks = [0, 0, 1, 1, 0, 2, 3, 3, 2, 1, 1, 2];
+    const tomorrow = new Date(now).getDay();    // 明日の曜日（0 = 月曜）。getDay は今日（0 = 日曜）
+    return Promise.resolve({
+      fatigue_type: ready
+        ? { status: "ready", metric: "delete_rate", tired_minutes: 64, minutes_needed: 30, z: {} }
+        : { status: "learning", metric: null, tired_minutes: 0, minutes_needed: 30, z: {} },
+      peak_hours: {
+        status: ready ? "ready" : "learning", peak_hour: ready ? 15 : null, minutes: ready ? 900 : 20, minutes_needed: 60,
+        hours: peaks.map((level, i) => ({ hour: 9 + i, mean: null, minutes: 0, level: ready ? level : 0 })),
+      },
+      forecast: {
+        status: ready ? "ready" : "learning", date: "", weekday: tomorrow, days: ready ? 3 : 0,
+        minutes: ready ? 900 : 0, minutes_needed: 60, threshold: 60,
+        hours: forecast.map((v, i) => ({ hour: 9 + i, mean: ready ? v : null, low: ready ? v - 5 : null, high: ready ? v + 7 : null })),
+        peak: ready ? { hour: 17, score: 72 } : null,
+        rest_hour: ready ? 15 : null,
+        events: ready ? [
+          { label: "授業", kind: "class", start_hour: 10, end_hour: 13 },
+          { label: "ゼミ", kind: "seminar", start_hour: 14, end_hour: 16 },
+          { label: "バイト", kind: "work", start_hour: 17, end_hour: 20 },
+        ] : [],
+      },
     });
   }
   if (base === "/suggestion") {
