@@ -22,28 +22,43 @@ const chartBands = {
     }
     ctx.restore();
   },
-  beforeDatasetsDraw(instance) {
+  // 休憩（記録が止まっていた時間）のところに縦の点線を引く。位置は options.plugins.fatigueBands.breakIndexes
+  beforeDatasetsDraw(instance, _args, options) {
     const { chartArea, scales } = instance;
-    const index = Math.floor(instance.data.labels.length * 0.42);
-    const x = scales.x.getPixelForValue(index);
     const ctx = instance.ctx;
-    ctx.save();
-    ctx.strokeStyle = "#aaaab4";
-    ctx.setLineDash([3, 4]);
-    ctx.beginPath();
-    ctx.moveTo(x, chartArea.top);
-    ctx.lineTo(x, chartArea.bottom);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#777780";
-    ctx.font = "11px sans-serif";
-    ctx.fillText("休憩", x + 4, chartArea.top + 12);
-    ctx.restore();
+    for (const index of options.breakIndexes || []) {
+      const x = scales.x.getPixelForValue(index);
+      ctx.save();
+      ctx.strokeStyle = "#aaaab4";
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#777780";
+      ctx.font = "11px sans-serif";
+      ctx.fillText("休憩", x + 4, chartArea.top + 12);
+      ctx.restore();
+    }
   },
 };
 
-// props: { history }  history: [{ minuteMs, score }]（score が null の点は線を切る）
-export function renderTodayChart(el, { history }) {
+// 休憩が、グラフの何番目の点のところか（休憩のあと最初の点）。グラフの外の休憩と、まだ続いている休憩は出さない
+export function breakIndexes(rows, breaks) {
+  if (rows.length < 2) return [];
+  const out = [];
+  for (const b of breaks || []) {
+    if (b.endMs == null || b.startMs < rows[0].minuteMs || b.endMs > rows[rows.length - 1].minuteMs) continue;
+    const index = rows.findIndex((row) => row.minuteMs >= b.endMs);
+    if (index > 0 && !out.includes(index)) out.push(index);
+  }
+  return out;
+}
+
+// props: { history, breaks }  history: [{ minuteMs, score }]（score が null の点は線を切る）
+//   breaks: [{ startMs, endMs }]（今日の休憩。/breaks）
+export function renderTodayChart(el, { history, breaks }) {
   const rows = history || [];
   const points = rows.filter((row) => row.score != null);
   chart?.destroy();
@@ -98,6 +113,7 @@ export function renderTodayChart(el, { history }) {
       animation: { duration: 250 },
       plugins: {
         legend: { display: false },
+        fatigueBands: { breakIndexes: breakIndexes(rows, breaks) },
         tooltip: { callbacks: { label: (item) => `疲れ ${Math.round(item.parsed.y)}` } },
       },
       scales: {

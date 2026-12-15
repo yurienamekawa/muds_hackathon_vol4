@@ -136,6 +136,36 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - `POST /recording/pause` → `{ "ok": true, "recording": false }`
 - `POST /recording/resume` → `{ "ok": true, "recording": true }`
 
+## 8. 詳細画面　`GET /detail`
+「詳しく見る」の画面（#17）。疲れ方のタイプ、疲れやすい時間、明日の予測をまとめて返す。
+計算は core/analysis/detail.py（記録を読むだけで DB には書かない）。数の決まりは core/config.py の `DETAIL_*`。
+```json
+{
+  "fatigue_type": { "status": "ready", "metric": "delete_rate", "tired_minutes": 64, "minutes_needed": 30,
+                    "z": { "delete_rate": 1.8, "iki_median_ms": 0.4 } },
+  "peak_hours": { "status": "ready", "peak_hour": 15, "minutes": 840, "minutes_needed": 60,
+                  "hours": [ { "hour": 9, "mean": 31.2, "minutes": 70, "level": 0 } ] },
+  "forecast": { "status": "ready", "date": "2026-12-16", "weekday": 2, "days": 3, "minutes": 900, "minutes_needed": 60,
+                "threshold": 60.0, "hours": [ { "hour": 9, "mean": 22.0, "low": 17.0, "high": 29.0 } ],
+                "peak": { "hour": 17, "score": 72.0 }, "rest_hour": 15, "events": [] }
+}
+```
+- `status`：`ready`（出せる）／`learning`（データが足りない。画面は「判定中」「データをためています」）
+- `fatigue_type`：疲れているとき（スコア60以上の分、自己申告60以上の前15分）に、普段からいちばんズレる指標（`metric`）。
+  `z` はその平均（#10 と同じ向きをそろえたズレ）。タイプの名前は画面（format.js の FATIGUE_TYPES）
+  （delete_rate うっかり／iki_median_ms スローダウン／iki_iqr_ms リズム崩れ／long_pause_count フリーズ／app_switch_count そわそわ／hold_median_ms ずっしり）
+- `peak_hours`：直近14日のスコアの、時間帯（日本時間 9〜20時）ごとの平均。`level` は本人の中での濃さ 0〜3
+- `forecast`：明日と同じ曜日の、過去8週のスコアの時間帯（9〜21時）ごとの平均。`low`〜`high` は分ごとのスコアの 25%〜75%。
+  `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は同じ曜日に作業の途中で休憩していた時間帯（なければ `null`）。
+  `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` はカレンダーの予定（#37 でつなぐまで空）
+
+## 9. 休憩　`GET /breaks?from_ms=...&to_ms=...`
+記録が止まっていた時間（gaps）のうち5分以上のもの。今日のグラフの「休憩」の線に使う。省略すると直近24時間。
+```json
+[ { "start_ms": 1765605000000, "end_ms": 1765607400000, "reason": "sleep" } ]
+```
+- `reason`：`sleep`／`paused`／`app_off`。まだ続いているときは `end_ms` が `null`
+
 ---
 
 ## 計算とのつなぎ（API の中の話）
@@ -150,6 +180,7 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `score.get_scores(user_id, from_ms, to_ms, db_path) -> list[dict]` | #10 | `/history`（キー：`minute_ms`、`score`、`level`、`pending`） |
 | `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
 | `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
+| `detail.detail(user_id, now_ms, db_path)` ／ `detail.breaks(user_id, from_ms, to_ms, db_path)` | #17 | `/detail`、`/breaks` |
 
 ## 未決のこと
 - デモの早送り再生の API（やるなら足す）

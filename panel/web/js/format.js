@@ -19,6 +19,27 @@ export const METRIC_LABELS = {
   app_switch_count: { name: "アプリの切り替え", unit: "回", scale: 1, digits: 0 },
 };
 
+// 疲れ方のタイプ（/detail の fatigue_type.metric）→ 画面の言葉（#17）
+//   疲れているときに、普段からいちばんズレる指標で決まる
+export const FATIGUE_TYPES = {
+  delete_rate: { title: "うっかり型", detail: "疲れると、打ち間違いが増える" },
+  iki_median_ms: { title: "スローダウン型", detail: "疲れると、打つのがゆっくりになる" },
+  iki_iqr_ms: { title: "リズム崩れ型", detail: "疲れると、打つリズムが乱れる" },
+  long_pause_count: { title: "フリーズ型", detail: "疲れると、手が止まることが増える" },
+  app_switch_count: { title: "そわそわ型", detail: "疲れると、アプリの切り替えが増える" },
+  hold_median_ms: { title: "ずっしり型", detail: "疲れると、キーを長く押すようになる" },
+};
+export const FATIGUE_TYPE_LEARNING = { title: "判定中", detail: "疲れたときのデータがたまると分かります" };
+
+export function fatigueType(type) {
+  return (type && type.status === "ready" && FATIGUE_TYPES[type.metric]) || FATIGUE_TYPE_LEARNING;
+}
+
+// 曜日（/detail の forecast.weekday。0 = 月曜 … 6 = 日曜）
+export function weekdayLabel(weekday) {
+  return "月火水木金土日"[weekday] ? "月火水木金土日"[weekday] + "曜日" : "";
+}
+
 export function levelLabel(level) {
   return LEVEL_LABELS[level] || level || "";
 }

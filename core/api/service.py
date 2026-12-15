@@ -188,6 +188,25 @@ class Service:
         }
 
     # ------------------------------------------------------------------
+    # 詳細画面 GET /detail（#17）、今日の休憩 GET /breaks
+    # ------------------------------------------------------------------
+    def detail(self, now: int | None = None) -> dict:
+        fn = _optional("detail", "detail")
+        if fn is None:
+            raise ApiError(501, "not_ready", "詳細画面の計算（#17）はまだできていません")
+        return fn(self.user_id, now if now is not None else now_ms(), db_path=self.db.path)
+
+    def breaks(self, from_ms: int | None = None, to_ms: int | None = None) -> list[dict]:
+        to_ms = to_ms if to_ms is not None else now_ms()
+        from_ms = from_ms if from_ms is not None else to_ms - DAY_MS
+        if from_ms >= to_ms:
+            raise ApiError(400, "bad_range", "from_ms は to_ms より前にしてください")
+        fn = _optional("detail", "breaks")
+        if fn is None:
+            return []
+        return fn(self.user_id, from_ms, to_ms, db_path=self.db.path)
+
+    # ------------------------------------------------------------------
     # 提案 GET /suggestion、POST /suggestion/try
     # ------------------------------------------------------------------
     def suggestion(self) -> dict:

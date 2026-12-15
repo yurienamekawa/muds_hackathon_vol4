@@ -146,3 +146,19 @@ SCORE_REASONS = {
     "app_switch_count": "普段よりアプリの切り替えが多め",
 }
 SCORE_REASON_NORMAL = "普段どおりのペース"
+
+# 詳細画面（Issue #17）：疲れ方のタイプ・疲れやすい時間・明日の予測。どれも記録から計算するだけで、DB には書かない
+LOCAL_TZ = "Asia/Tokyo"       # 時間帯・曜日はこの時刻で数える（画面の format.js と同じ）
+DETAIL_TIRED_SCORE = 60       # スコアがこれ以上の分を「疲れているとき」とみなす（very_tired から上）
+DETAIL_TIRED_VAS = 60         # 自己申告（0〜100）がこれ以上なら、答える前の15分を「疲れているとき」とみなす
+DETAIL_REPORT_WINDOW_MIN = 15 # 自己申告の前、何分を「疲れているとき」に入れるか（特徴の窓と同じ15分）
+DETAIL_TYPE_DAYS = 14         # タイプを決めるときに見る日数
+DETAIL_TYPE_MIN_MINUTES = 30  # 「疲れているとき」がこれより少ないうちは「判定中」
+DETAIL_PEAK_DAYS = 14         # 疲れやすい時間を出すときに見る日数
+DETAIL_PEAK_HOURS = list(range(9, 21))       # 疲れやすい時間の棒（9時〜20時の12本）
+DETAIL_PEAK_MIN_MINUTES = 60  # スコアが出た分がこれより少ないうちは「データをためています」
+DETAIL_HOUR_MIN_MINUTES = 5   # 1時間のうちスコアが出た分がこれより少ない時間帯は「データなし」
+DETAIL_FORECAST_WEEKS = 8     # 明日の予測：同じ曜日を何週さかのぼって見るか
+DETAIL_FORECAST_HOURS = list(range(9, 22))   # 明日の予測のグラフの時間（9時〜21時）
+DETAIL_FORECAST_MIN_MINUTES = 60   # 同じ曜日のスコアの分がこれより少ないうちは「データをためています」
+DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gaps）を「休憩」として出す

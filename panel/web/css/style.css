@@ -100,6 +100,7 @@ button { font: inherit; cursor: pointer; }
 .detail-forecast__score { left: 68%; top: 22%; color: #c84b27; font-size: 11px; font-weight: 700; }
 .detail-forecast__events { position: absolute; z-index: 1; left: 12%; right: 6%; bottom: 22px; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); pointer-events: none; }
 .detail-forecast__events span { padding: 3px 4px; border-radius: 10px; background: #eeede9; color: #686762; text-align: center; font-size: 9px; white-space: nowrap; }
+.detail-forecast__empty { margin: 0; padding-top: 46px; color: var(--sub); font-size: 11px; line-height: 1.6; text-align: center; }
 .detail-forecast__event--class { grid-column: 2 / 5; }
 .detail-forecast__event--seminar { grid-column: 6 / 8; }
 .detail-forecast__event--work { grid-column: 9 / 12; }
