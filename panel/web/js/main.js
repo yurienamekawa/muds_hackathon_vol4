@@ -5,7 +5,6 @@ import { actions, subscribe } from "./store.js";
 import { MOCK } from "./api.js";
 import { renderStatusMessage } from "./components/StatusMessage.js";
 import { renderScoreCard } from "./components/ScoreCard.js";
-import { renderReasonButton } from "./components/ReasonButton.js";
 import { renderTodayChart } from "./components/TodayChart.js";
 import { renderSuggestionCard } from "./components/SuggestionCard.js";
 import { renderRulerView } from "./components/RulerView.js";
@@ -16,12 +15,12 @@ function render(state) {
   $("home").hidden = state.view !== "home";
   $("ruler").hidden = state.view !== "ruler";
   $("loading").hidden = !state.loading;
+  $("pause").hidden = state.view !== "home";
   $("pause").textContent = state.status && !state.status.recording ? "再開" : "一時停止";
 
   renderStatusMessage($("status-message"), state);
   if (state.view === "home") {
-    renderScoreCard($("score-card"), state);
-    renderReasonButton($("reason-button"), state, () => actions.setView("ruler"));
+    renderScoreCard($("score-card"), state, () => actions.setView("ruler"));
     renderTodayChart($("today-chart"), state);
     renderSuggestionCard($("suggestion-card"), state, () => actions.trySuggestion());
   } else {

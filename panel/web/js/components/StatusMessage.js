@@ -15,10 +15,10 @@ export function renderStatusMessage(el, { error, status }) {
     title = "一時停止中";
     body = "記録を止めています";
   } else if (status && !status.baselineReady) {
-    title = "普段のあなたを覚えています";
+    title = "普段を覚えています";
     body = learningText(status.learning);
   } else if (status && status.pending) {
-    title = "判定を保留しています";
+    title = "判定保留";
     body = "打鍵が少ないので、もう少し使うとスコアが出ます";
   }
   el.hidden = !title;
