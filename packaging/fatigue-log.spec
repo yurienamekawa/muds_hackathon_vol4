@@ -20,12 +20,24 @@ datas = [
 ]
 datas += collect_data_files("webview")
 
-# 名前で後から読み込むもの（core.api.service の _optional、app.launch の ROLES）も入れる
+
+
+def own_modules(*packages: str) -> list[str]:
+    """自分たちのコードの全部のモジュール名を、ファイルから数える。
+    名前で後から読み込むもの（app.launch の ROLES で起動する core.main、core.api.service の _optional）は
+    PyInstaller が見つけられないので、全部入れておく（collect_submodules はここでは自分たちのコードを見つけられない）。"""
+    names = []
+    for pkg in packages:
+        for f in sorted((ROOT / pkg).rglob("*.py")):
+            if "__pycache__" in f.parts:
+                continue
+            parts = f.relative_to(ROOT).with_suffix("").parts
+            names.append(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+    return names
+
+
 hiddenimports = (
-    collect_submodules("core")
-    + collect_submodules("app")
-    + collect_submodules("menubar")
-    + ["panel", "panel.self_report_window"]
+    own_modules("core", "app", "menubar", "panel")
     + collect_submodules("uvicorn")
     + collect_submodules("supabase")
     + collect_submodules("webview.platforms.cocoa")
