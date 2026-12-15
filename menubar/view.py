@@ -3,7 +3,7 @@
 API の /status の結果 → アイコンの画像・アイコンの横の文字・メニューの説明の行。
 
 アイコンの画像（#14）は menubar/icons/ に置く。ファイル名：
-    <level>.png（calm.png、slightly_tired.png、tired.png、very_tired.png、exhausted.png）   段階ごと
+    <level>.png / <level>_2.png（calm, slightly_tired, tired, very_tired, exhausted）   段階ごと（2コマでアニメーション）
     pending.png    判定保留（打鍵が少ない）
     learning.png   普段を覚えている（基準がまだない）
     paused.png     一時停止中
@@ -27,6 +27,14 @@ LEVEL_LABELS = {
     "very_tired": "かなり疲れ",
     "exhausted": "限界",
 }
+# 2コマの切り替え間隔（秒）。疲れるほどゆっくりにする
+FRAME_INTERVALS = {
+    "calm": 0.36,
+    "slightly_tired": 0.5,
+    "tired": 0.9,
+    "very_tired": 0.7,
+    "exhausted": 1.6,
+}
 # 画像がないときの記号。段階の順番で、だんだん減る電池のように見せる
 FALLBACK_MARKS = ["●●●●", "●●●○", "●●○○", "●○○○", "○○○○"]
 STATE_MARKS = {"pending": "…", "learning": "◌", "paused": "⏸", "offline": "×"}
@@ -35,6 +43,15 @@ STATE_MARKS = {"pending": "…", "learning": "◌", "paused": "⏸", "offline": 
 def _icon(name: str) -> str | None:
     p = ICON_DIR / f"{name}.png"
     return str(p) if p.exists() else None
+
+
+def _frames(name: str) -> list[str]:
+    """アイコンのコマ一覧を返す（<name>.png と、あれば <name>_2.png）。"""
+    first = _icon(name)
+    if first is None:
+        return []
+    second = _icon(f"{name}_2")
+    return [first, second] if second is not None else [first]
 
 
 def _mark_for_level(level: str) -> str:
@@ -58,11 +75,13 @@ def render(status: dict | None) -> dict:
     """/status の結果から、メニューバーの表示を決める。status が None なら本体が動いていない。
 
     返すもの：
-      state   offline／paused／learning／pending／score
-      icon    画像のパス（なければ None）
-      title   アイコンの横に出す文字（画像がないときは記号＋数字）
-      lines   メニューの一番上に出す説明（押せない行）
-      recording  記録中か（一時停止のメニューの文字に使う）
+      state     offline／paused／learning／pending／score
+      icon      画像のパス（なければ None）
+      frames    アニメーション用コマのパス一覧（なければ []）
+      interval  コマの切り替え間隔（秒。動かないときは 0.0）
+      title     アイコンの横に出す文字（画像がないときは記号＋数字）
+      lines     メニューの一番上に出す説明（押せない行）
+      recording 記録中か（一時停止のメニューの文字に使う）
     """
     if status is None:
         state, lines, recording = "offline", ["本体が動いていません", "python -m core.main で起動してください"], False
@@ -81,11 +100,24 @@ def render(status: dict | None) -> dict:
             lines.append(status["reason"])
 
     if state == "score":
-        icon = _icon(status["level"])
-        mark = _mark_for_level(status["level"])
+        level = status["level"]
+        frames = _frames(level)
+        icon = frames[0] if frames else None
+        interval = FRAME_INTERVALS.get(level, 0.0) if len(frames) > 1 else 0.0
+        mark = _mark_for_level(level)
         number = _fmt_score(status.get("score"))
-        title = number if icon else f"{mark} {number}".strip()
+        title = "" if icon else f"{mark} {number}".strip()
     else:
-        icon = _icon(state)
+        frames = _frames(state)
+        icon = frames[0] if frames else None
+        interval = 0.0
         title = "" if icon else STATE_MARKS[state]
-    return {"state": state, "icon": icon, "title": title, "lines": lines, "recording": recording}
+    return {
+        "state": state,
+        "icon": icon,
+        "frames": frames,
+        "interval": interval,
+        "title": title,
+        "lines": lines,
+        "recording": recording,
+    }
