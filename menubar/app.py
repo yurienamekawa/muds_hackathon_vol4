@@ -14,6 +14,7 @@ rumps と pywebview は同じプログラムだとぶつかるので、本体・
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import threading
@@ -24,13 +25,22 @@ import webbrowser
 import rumps
 
 from core.storage.db import now_ms
-from menubar.view import render
+from menubar.view import LEVEL_LABELS, render
 
 log = logging.getLogger(__name__)
 
 API = "http://127.0.0.1:8765"
 REFRESH_S = 60
+DEMO_SWITCH_S = 4.0
 PANEL_SIZE = (360, 480)       # パネルの大きさ（幅, 高さ）
+ICON_SIZE = (24, 24)          # メニューバーのアイコンの大きさ（pt）
+DEMO_SCORES = (
+    ("calm", 10.0),
+    ("slightly_tired", 30.0),
+    ("tired", 52.4),
+    ("very_tired", 72.0),
+    ("exhausted", 90.0),
+)
 
 
 def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0):
@@ -117,7 +127,7 @@ def notify(title: str, message: str) -> None:
 
 
 class MenubarApp(rumps.App):
-    def __init__(self) -> None:
+    def __init__(self, mock_level: str | None = None, demo: bool = False) -> None:
         super().__init__("fatigue-log", title="…", quit_button=None)
         self.info = [rumps.MenuItem(""), rumps.MenuItem("")]
         self.open_item = rumps.MenuItem("パネルを開く", callback=self.open_panel)
@@ -128,7 +138,16 @@ class MenubarApp(rumps.App):
         self.recording = True
         self.popover: Popover | None = None
         self._ns_menu = None
-        self.timer = rumps.Timer(self.refresh, REFRESH_S)
+        self._template = False
+        self._image_cache: dict[str, object] = {}
+        self._frames: list[str] = []
+        self._frame_idx = 0
+        self._frame_interval = 0.0
+        self._mock_level = mock_level
+        self._demo = demo
+        self._demo_idx = 0
+        self._anim_timer = rumps.Timer(self._next_frame, 1.0)
+        self.timer = rumps.Timer(self.refresh, DEMO_SWITCH_S if demo else REFRESH_S)
         self.timer.start()
         # アイコンの準備は起動したあとにしかできないので、少しあとで1回だけ行う
         self._setup_timer = rumps.Timer(self._setup_click, 0.2)
@@ -167,10 +186,68 @@ class MenubarApp(rumps.App):
             webbrowser.open(API + "/ui/")
 
     # ------------------------------------------------------------------
+    def _load_nsimage(self, path: str):
+        if path not in self._image_cache:
+            from AppKit import NSImage
+
+            img = NSImage.alloc().initByReferencingFile_(path)
+            img.setScalesWhenResized_(True)
+            img.setSize_(ICON_SIZE)
+            img.setTemplate_(False)
+            self._image_cache[path] = img
+        return self._image_cache[path]
+
+    def _apply_frame(self, path: str | None) -> None:
+        if path is None:
+            self._icon = None
+            self._icon_nsimage = None
+        else:
+            self._icon = path
+            self._icon_nsimage = self._load_nsimage(path)
+        try:
+            self._nsapp.setStatusBarIcon()
+        except AttributeError:
+            pass
+
+    def _set_animation(self, frames: list[str], interval: float) -> None:
+        if frames == self._frames and interval == self._frame_interval:
+            return
+        self._frames = list(frames)
+        self._frame_interval = interval
+        self._frame_idx = 0
+        self._anim_timer.stop()
+        self._apply_frame(self._frames[0] if self._frames else None)
+        if len(self._frames) > 1 and interval > 0:
+            self._anim_timer.interval = interval
+            self._anim_timer.start()
+
+    def _next_frame(self, _sender) -> None:
+        if len(self._frames) <= 1:
+            return
+        self._frame_idx = (self._frame_idx + 1) % len(self._frames)
+        self._apply_frame(self._frames[self._frame_idx])
+
+    def _fetch_status(self, advance_demo: bool) -> dict | None:
+        if self._demo:
+            if advance_demo:
+                self._demo_idx = (self._demo_idx + 1) % len(DEMO_SCORES)
+            level, score = DEMO_SCORES[self._demo_idx]
+            return {
+                "score": score, "level": level, "reason": "デモ表示中（--demo）",
+                "pending": False, "baseline_ready": True, "recording": True,
+            }
+        if self._mock_level is not None:
+            score = dict(DEMO_SCORES).get(self._mock_level, 50.0)
+            return {
+                "score": score, "level": self._mock_level, "reason": f"プレビュー表示（--level {self._mock_level}）",
+                "pending": False, "baseline_ready": True, "recording": True,
+            }
+        return call("GET", "/status")
+
     def refresh(self, _sender) -> None:
-        view = render(call("GET", "/status"))
-        self.icon = view["icon"]
-        self.template = False
+        view = render(self._fetch_status(_sender is not None))
+        frames = view.get("frames") or ([view["icon"]] if view["icon"] else [])
+        self._set_animation(frames, float(view.get("interval", 0.0)))
         self.title = view["title"] or None
         for item, text in zip(self.info, view["lines"] + ["", ""]):
             item.title = text
@@ -211,8 +288,12 @@ class MenubarApp(rumps.App):
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="メニューバーの疲労度アイコン")
+    parser.add_argument("--level", choices=list(LEVEL_LABELS), help="指定した段階のアイコンをプレビュー表示する")
+    parser.add_argument("--demo", action="store_true", help="5段階のアイコンを4秒ごとに順番に切り替えて表示する")
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    MenubarApp().run()
+    MenubarApp(mock_level=args.level, demo=args.demo).run()
 
 
 if __name__ == "__main__":
