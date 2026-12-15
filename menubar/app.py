@@ -15,12 +15,15 @@ rumps と pywebview は同じプログラムだとぶつかるので、本体・
 from __future__ import annotations
 
 import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import threading
 import urllib.error
 import urllib.request
 import webbrowser
+from pathlib import Path
 
 import rumps
 
@@ -34,6 +37,7 @@ REFRESH_S = 60
 DEMO_SWITCH_S = 4.0
 PANEL_SIZE = (360, 480)       # パネルの大きさ（幅, 高さ）
 ICON_SIZE = (24, 24)          # メニューバーのアイコンの大きさ（pt）
+PANEL_WEB_DIR = Path(__file__).resolve().parents[1] / "panel" / "web"
 DEMO_SCORES = (
     ("calm", 10.0),
     ("slightly_tired", 30.0),
@@ -58,15 +62,41 @@ OFFLINE_HTML = """<html><body style="font-family:-apple-system;padding:24px;colo
 <h3>本体が動いていません</h3><p>ターミナルで <code>python -m core.main</code> を起動してください。</p></body></html>"""
 
 
+class _QuietStaticHandler(SimpleHTTPRequestHandler):
+    def log_message(self, _format: str, *_args) -> None:
+        pass
+
+
+class DemoPanelServer:
+    """デモのポップオーバー用に、モックUIをローカル配信する。"""
+
+    def __init__(self) -> None:
+        handler = partial(_QuietStaticHandler, directory=str(PANEL_WEB_DIR))
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, name="demo-panel", daemon=True)
+        self._thread.start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self._server.server_port}/?mock=1"
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=2)
+
+
 class Popover:
     """アイコンの真下に出す吹き出し。中に panel/web を表示する。"""
 
-    def __init__(self, button) -> None:
+    def __init__(self, button, demo: bool = False) -> None:
         from AppKit import NSPopover, NSViewController
         from Foundation import NSMakeRect
         from WebKit import WKWebView, WKWebViewConfiguration
 
         self.button = button
+        self.demo_server = DemoPanelServer() if demo else None
         w, h = PANEL_SIZE
         self.web = WKWebView.alloc().initWithFrame_configuration_(
             NSMakeRect(0, 0, w, h), WKWebViewConfiguration.alloc().init()
@@ -85,12 +115,18 @@ class Popover:
         from AppKit import NSApp
         from Foundation import NSURL, NSURLRequest
 
-        if call("GET", "/status", timeout=1.0) is None:
+        if self.demo_server is not None:
+            self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(self.demo_server.url)))
+        elif call("GET", "/status", timeout=1.0) is None:
             self.web.loadHTMLString_baseURL_(OFFLINE_HTML, None)
         else:
             self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(API + "/ui/")))
         NSApp.activateIgnoringOtherApps_(True)
         self.popover.showRelativeToRect_ofView_preferredEdge_(self.button.bounds(), self.button, 1)  # 1 = 下に出す
+
+    def close(self) -> None:
+        if self.demo_server is not None:
+            self.demo_server.close()
 
 
 def _click_handler(app: "MenubarApp"):
@@ -109,6 +145,21 @@ def _click_handler(app: "MenubarApp"):
 
     h = ClickHandler.alloc().init()
     return h
+
+
+def notify(title: str, message: str) -> None:
+    """Mac の通知を出す。rumps.notification は設定ファイル（Info.plist）がないと出せないので、osascript で出す。"""
+    import subprocess
+
+    def q(t: str) -> str:
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    log.warning("%s：%s", title, message)
+    try:
+        subprocess.run(["osascript", "-e", f"display notification {q(message)} with title {q('fatigue-log')} subtitle {q(title)}"],
+                       capture_output=True, timeout=5)
+    except Exception:
+        pass
 
 
 class MenubarApp(rumps.App):
@@ -153,7 +204,7 @@ class MenubarApp(rumps.App):
             button.setTarget_(self._handler)
             button.setAction_("clicked:")
             button.sendActionOn_((1 << 2) | (1 << 4))  # 左ボタンを離した・右ボタンを離した
-            self.popover = Popover(button)
+            self.popover = Popover(button, demo=self._demo)
         except Exception:
             log.exception("パネルの準備ができませんでした。クリックでメニューを出します")
             if self._ns_menu is not None:
@@ -260,7 +311,7 @@ class MenubarApp(rumps.App):
                 "prompt_ms": prompt_ms, "response": "answered", "fatigue": fatigue, "answer_ms": now_ms(),
             })
             if res is None:
-                rumps.notification("fatigue-log", "申告を保存できませんでした", "本体（python -m core.main）が動いているか確かめてください")
+                notify("申告を保存できませんでした", "本体（python -m core.main）が新しいコードで動いているか確かめてください")
 
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
 
@@ -269,6 +320,8 @@ class MenubarApp(rumps.App):
         self.refresh(None)
 
     def quit(self, _sender) -> None:
+        if self.popover is not None:
+            self.popover.close()
         rumps.quit_application()
 
 
