@@ -6,6 +6,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -165,6 +166,7 @@ class DetailTest(unittest.TestCase):
         self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）は使わない
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "ready")
+        self.assertEqual(f["basis"], "weekday")
         self.assertEqual(f["date"], "2026-12-16")
         self.assertEqual(f["weekday"], 2)
         self.assertEqual(f["days"], 2)
@@ -177,12 +179,32 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(f["threshold"], 60.0)
         self.assertEqual(f["events"], [])
 
+    def test_forecast_falls_back_to_all_days(self):
+        """同じ曜日のデータが足りないうちは、曜日を問わず全部の日の平均（これまでの平均）。"""
+        self.scores(jst(2026, 12, 15, 10), 120, 40)          # 火曜だけ
+        self.scores(jst(2026, 12, 9, 10), 60, 20)            # 水曜は1日だけ（2日に足りない）
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "ready")
+        self.assertEqual(f["basis"], "all")
+        hours = {h["hour"]: h for h in f["hours"]}
+        self.assertAlmostEqual(hours[10]["mean"], 30.0, delta=0.1)   # 40 と 20 の平均
+        self.assertEqual(f["days"], 2)
+
     def test_forecast_learning(self):
-        """同じ曜日のデータがないうちは「データをためています」（learning）。"""
-        self.scores(jst(2026, 12, 15, 10), 120, 40)
+        """スコアがほとんどないうちは「データをためています」（learning）。"""
+        self.scores(jst(2026, 12, 15, 10), 30, 40)
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "learning")
+        self.assertIsNone(f["basis"])
         self.assertIsNone(f["peak"])
+
+    def test_forecast_events_even_when_learning(self):
+        """予測が出せなくても、明日の予定は返す。"""
+        ev = [{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}]
+        with mock.patch.object(detail, "_events_for", return_value=ev):
+            f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "learning")
+        self.assertEqual(f["events"], ev)
 
     def test_forecast_rest_hour(self):
         """作業の途中で記録が止まっていた時間帯が rest_hour。朝・夜の止まりは数えない。"""

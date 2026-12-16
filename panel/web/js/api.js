@@ -88,7 +88,7 @@ export async function getDetail() {
       hours: p.hours.map((h) => ({ hour: h.hour, mean: h.mean, level: h.level })),
     },
     forecast: {
-      status: f.status, weekday: f.weekday, days: f.days, minutes: f.minutes, minutesNeeded: f.minutes_needed,
+      status: f.status, basis: f.basis, weekday: f.weekday, days: f.days, minutes: f.minutes, minutesNeeded: f.minutes_needed,
       threshold: f.threshold, peak: f.peak, restHour: f.rest_hour,
       hours: f.hours.map((h) => ({ hour: h.hour, mean: h.mean, low: h.low, high: h.high })),
       // 明日のカレンダーの予定（#37）：[{ label, kind, startHour, endHour }]
@@ -239,7 +239,7 @@ function mock(method, path, body) {
         hours: peaks.map((level, i) => ({ hour: 9 + i, mean: null, minutes: 0, level: ready ? level : 0 })),
       },
       forecast: {
-        status: ready ? "ready" : "learning", date: "", weekday: tomorrow, days: ready ? 3 : 0,
+        status: ready ? "ready" : "learning", basis: ready ? "weekday" : null, date: "", weekday: tomorrow, days: ready ? 3 : 0,
         minutes: ready ? 900 : 0, minutes_needed: 60, threshold: 60,
         hours: forecast.map((v, i) => ({ hour: 9 + i, mean: ready ? v : null, low: ready ? v - 5 : null, high: ready ? v + 7 : null })),
         peak: ready ? { hour: 17, score: 72 } : null,

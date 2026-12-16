@@ -105,17 +105,20 @@ function forecastHtml(forecast) {
   const ready = forecast.status === "ready";
   const events = forecast.events || [];
   const first = forecast.hours[0].hour;
-  const sub = `いつもの${weekdayLabel(forecast.weekday)}` + (events.length ? "＋予定" : "");
+  // 同じ曜日のデータが足りないうちは、全部の日の平均（#37）
+  const base = forecast.basis === "all" ? "これまでの平均" : `いつもの${weekdayLabel(forecast.weekday)}`;
+  const sub = base + (events.length ? "＋予定" : "");
+  const eventsHtml = events.length ? `<div class="detail-forecast__events" aria-label="予定">
+          ${events.map((e) => `<span class="detail-forecast__event--${esc(e.kind)}" style="grid-column: ${e.startHour - first + 1} / ${e.endHour - first + 1}">${esc(e.label)}</span>`).join("")}
+        </div>` : "";
   const plot = ready
     ? `
         <canvas aria-label="${esc(forecast.peak ? `明日の疲れ予測、${forecast.peak.hour}時ごろに${Math.round(forecast.peak.score)}` : "明日の疲れ予測")}" role="img"></canvas>
         <span class="detail-forecast__threshold">ここからかなり疲れ</span>
         ${forecast.restHour != null ? `<span class="detail-forecast__rest">休憩</span>` : ""}
         ${forecast.peak ? `<span class="detail-forecast__score">${Math.round(forecast.peak.score)}</span>` : ""}
-        ${events.length ? `<div class="detail-forecast__events" aria-label="予定">
-          ${events.map((e) => `<span class="detail-forecast__event--${esc(e.kind)}" style="grid-column: ${e.startHour - first + 1} / ${e.endHour - first + 1}">${esc(e.label)}</span>`).join("")}
-        </div>` : ""}`
-    : `<p class="detail-forecast__empty">データをためています<br>${esc(weekdayLabel(forecast.weekday))}に使うと、次の週から予測が出ます</p>`;
+        ${eventsHtml}`
+    : `<p class="detail-forecast__empty">データをためています<br>使っているうちに予測が出ます</p>${eventsHtml}`;
   return `
     <section class="detail-forecast">
       <header class="detail-forecast__head"><h3>明日の疲れ予測</h3><span>${esc(sub)}</span></header>

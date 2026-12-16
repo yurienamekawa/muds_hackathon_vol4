@@ -260,9 +260,13 @@ def _threshold() -> float:
 
 
 def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> dict:
-    """明日（日本時間）の時間帯ごとの疲れの予測。土台は同じ曜日の過去のスコアの平均。
+    """明日（日本時間）の時間帯ごとの疲れの予測。
 
-    {"status": "ready"|"learning", "date": "2026-12-16", "weekday": 2, "days": 3,
+    土台は、同じ曜日のデータが DETAIL_FORECAST_WEEKDAY_MIN_DAYS 日以上あれば同じ曜日の平均（basis="weekday"）、
+    足りなければ、曜日を問わず全部の日の平均（basis="all"、「これまでの平均」）。
+    明日のカレンダーの予定（events）は、予測が出せないときも返す。
+
+    {"status": "ready"|"learning", "basis": "weekday"|"all"|None, "date": "2026-12-16", "weekday": 2, "days": 3,
      "minutes": 900, "minutes_needed": 60, "threshold": 60.0,
      "hours": [{"hour": 9, "mean": 22.0, "low": 17.0, "high": 29.0}, ...],
      "peak": {"hour": 17, "score": 72.0} | None, "rest_hour": 15 | None, "events": []}
@@ -274,29 +278,45 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
     since = int((tomorrow_start - timedelta(weeks=config.DETAIL_FORECAST_WEEKS)).timestamp() * 1000)
     until = min(int(tomorrow_start.timestamp() * 1000), now_ms + 1)
 
-    df = _scores_by_hour(user_id, since, until, db_path)
-    df = df[(df["weekday"] == tomorrow.weekday()) & df["hour"].isin(hours)]
-    rows = []
-    for h in hours:
-        s = df.loc[df["hour"] == h, "score"]
-        ok = len(s) >= config.DETAIL_HOUR_MIN_MINUTES
-        rows.append({"hour": h,
-                     "mean": _round(s.mean()) if ok else None,
-                     "low": _round(s.quantile(0.25)) if ok else None,
-                     "high": _round(s.quantile(0.75)) if ok else None})
+    all_df = _scores_by_hour(user_id, since, until, db_path)
+    all_df = all_df[all_df["hour"].isin(hours)]
+    same = all_df[all_df["weekday"] == tomorrow.weekday()]
+
+    def summarize(df):
+        rows = []
+        for h in hours:
+            s = df.loc[df["hour"] == h, "score"]
+            ok = len(s) >= config.DETAIL_HOUR_MIN_MINUTES
+            rows.append({"hour": h,
+                         "mean": _round(s.mean()) if ok else None,
+                         "low": _round(s.quantile(0.25)) if ok else None,
+                         "high": _round(s.quantile(0.75)) if ok else None})
+        ok = len(df) >= config.DETAIL_FORECAST_MIN_MINUTES and any(r["mean"] is not None for r in rows)
+        return rows, ok
+
+    # 同じ曜日のデータが十分なら「いつもの○曜日」、足りなければ「これまでの平均」
+    basis, df = "all", all_df
+    rows, ready = summarize(all_df)
+    if same["date"].nunique() >= config.DETAIL_FORECAST_WEEKDAY_MIN_DAYS:
+        w_rows, w_ready = summarize(same)
+        if w_ready:
+            basis, df, rows, ready = "weekday", same, w_rows, w_ready
     n_days = int(df["date"].nunique())
-    ready = len(df) >= config.DETAIL_FORECAST_MIN_MINUTES and any(r["mean"] is not None for r in rows)
     peak = max((r for r in rows if r["mean"] is not None), key=lambda r: r["mean"], default=None)
 
     rest = None
     if ready:
         gaps = _gaps(user_id, since, until, db_path)
         if not gaps.empty:
-            weekday = gaps["start_ms"].map(lambda ms: datetime.fromtimestamp(ms / 1000, tz).weekday())
-            rest = _rest_hour(gaps[(weekday == tomorrow.weekday()) & ~gaps["ongoing"]], df, hours, n_days)
+            g = gaps[~gaps["ongoing"]]
+            if basis == "weekday":
+                weekday = g["start_ms"].map(lambda ms: datetime.fromtimestamp(ms / 1000, tz).weekday())
+                g = g[weekday == tomorrow.weekday()]
+            rest = _rest_hour(g, df, hours, n_days)
 
     return {
         "status": "ready" if ready else "learning",
+        "basis": basis if ready else None,    # weekday = いつもの○曜日、all = これまでの平均
         "date": tomorrow.isoformat(),
         "weekday": tomorrow.weekday(),        # 0 = 月曜 … 6 = 日曜
         "days": n_days,
