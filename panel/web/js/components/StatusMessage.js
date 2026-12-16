@@ -17,7 +17,7 @@ export function renderStatusMessage(el, { error, status }) {
   } else if (status && !status.baselineReady) {
     title = "普段を覚えています";
     body = learningText(status.learning);
-  } else if (status && status.pending) {
+  } else if (status && status.pending && !status.held) {
     title = "判定保留";
     body = "打鍵が少ないので、もう少し使うとスコアが出ます";
   }

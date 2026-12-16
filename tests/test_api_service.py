@@ -67,13 +67,47 @@ class ServiceTest(unittest.TestCase):
         self.assertIn(st["level"], LEVELS)
         self.assertEqual(st["updated_ms"], T0)
 
-    def test_pending_hides_score(self):
+    def test_pending_right_after_start_is_calm(self):
+        """起動してからまだスコアが出ていない（判定保留）なら、「元気」を出しておく（held=start）。"""
         latest = {"minute_ms": T0, "score": 52.4, "level": "tired", "pending": True, "baseline_ready": True}
         with fake_module("score", get_latest_score=lambda uid, **kw: latest):
             st = self.svc.status()
         self.assertIsNone(st["score"])
-        self.assertIsNone(st["level"])
+        self.assertEqual(st["level"], "calm")
+        self.assertEqual(st["held"], "start")
+        self.assertIsNone(st["reason"])
         self.assertTrue(st["pending"])
+
+    def _insert_score(self, minute_ms, score, level, pending=0, reason="r"):
+        with self.db._lock:
+            self.db._conn.execute(
+                "INSERT INTO scores (user_id, minute_ms, score, level, reason, top_metric, pending) "
+                "VALUES ('test', ?, ?, ?, ?, 'delete_rate', ?)", (minute_ms, score, level, reason, pending))
+            self.db._conn.commit()
+
+    def test_pending_holds_last_level_since_start(self):
+        """起動してからスコアが出ていれば、打っていない間もその段階を出しておく（held=last）。"""
+        start = self.svc.started_ms
+        self._insert_score(start - 60 * 60_000, 90.0, "exhausted")      # 起動よりずっと前（使わない）
+        self._insert_score(start + 60_000, 45.0, "tired", reason="普段より打ち間違いが多め")
+        self._insert_score(start + 120_000, None, None, pending=1)     # 今は判定保留
+        latest = {"minute_ms": start + 120_000, "pending": True, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
+            st = self.svc.status()
+        self.assertEqual(st["held"], "last")
+        self.assertEqual((st["level"], st["score"], st["reason"]), ("tired", 45.0, "普段より打ち間違いが多め"))
+        self.assertEqual(st["updated_ms"], start + 120_000)
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
+            self.assertEqual(self.svc.suggestion()["level"], "tired")     # 提案も前回の段階で出る
+
+    def test_not_held_when_scored_or_learning(self):
+        latest = {"minute_ms": T0, "score": 52.4, "level": "tired", "pending": False, "baseline_ready": True}
+        with fake_module("score", get_latest_score=lambda uid, **kw: latest):
+            self.assertIsNone(self.svc.status()["held"])
+        with fake_module("score", get_latest_score=lambda uid, **kw: {"baseline_ready": False}):
+            st = self.svc.status()
+        self.assertIsNone(st["held"])
+        self.assertIsNone(st["level"])                                   # 普段を覚えている間は出さない
 
     def test_score_error_does_not_break_api(self):
         def boom(uid, **kw):

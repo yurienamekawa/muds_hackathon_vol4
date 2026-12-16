@@ -52,6 +52,7 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   "reason": "普段より打ち間違いが多め",
   "top_metric": "delete_rate",
   "pending": false,
+  "held": null,
   "baseline_ready": true,
   "updated_ms": 1765608000000,
   "recording": true,
@@ -61,7 +62,10 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - `baseline_ready: false`：普段の基準がまだない（最初の1〜2日）。画面は「普段のあなたを覚えています」
 - `learning`：基準がまだないときだけ `{"eta_ms": ..., "minutes": 95, "minutes_needed": 120}`（ある間は `null`）。
   `eta_ms` は「判定保留でない最初の分 + 1日」＝スコアが出はじめる目安の時刻。`minutes` はこれまでの判定保留でない分の数（120分そろうのも条件）
-- `pending: true`：打鍵が少なくて判定保留。`score`、`level`、`reason`、`top_metric` は `null`
+- `pending: true`：打鍵が少なくて判定保留（直近15分のキーが100回未満）。そのときも段階は出しておく（12/16 チームで決定）：
+  - `held: "last"`：起動してから出たいちばん新しいスコア（前回の段階）。`score`・`level`・`reason`・`top_metric` はそのときの値
+  - `held: "start"`：起動した直後で、まだスコアが出ていない。`level` は `calm`（元気）、`score`・`reason`・`top_metric` は `null`。打ったデータがたまれば、いつも通りに変わる
+  - 判定保留でないときと、基準がまだないときは `held: null`
 - `recording: false`：一時停止中
 - `top_metric` は 3. の `metric` のどれか
 

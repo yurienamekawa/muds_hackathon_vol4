@@ -57,6 +57,7 @@ class Service:
     def __init__(self, db: Database) -> None:
         self.db = db
         self.user_id = db.user_id
+        self.started_ms = now_ms()     # 記録（この API）を起動した時刻。「起動した直後は元気」に使う
 
     # ------------------------------------------------------------------
     # 記録の状態
@@ -103,20 +104,49 @@ class Service:
             "minutes_needed": config.BASELINE_MIN_MINUTES,
         }
 
+    def _held_score(self) -> dict | None:
+        """起動してから出た、いちばん新しい「判定保留でない」スコア。なければ None。"""
+        try:
+            with self.db._lock:
+                row = self.db._conn.execute(
+                    "SELECT minute_ms, score, level, reason, top_metric FROM scores "
+                    "WHERE user_id = ? AND pending = 0 AND score IS NOT NULL AND minute_ms >= ? "
+                    "ORDER BY minute_ms DESC LIMIT 1",
+                    (self.user_id, self.started_ms - config.FEATURE_WINDOW_MIN * 60_000),
+                ).fetchone()
+        except Exception:   # scores テーブルがまだない など
+            return None
+        if row is None:
+            return None
+        return dict(zip(("minute_ms", "score", "level", "reason", "top_metric"), row))
+
     def status(self) -> dict:
         s = self._latest_score() or {}
         baseline_ready = bool(s.get("baseline_ready", bool(s)))
         pending = bool(s.get("pending", False))
         has_score = baseline_ready and not pending and s.get("score") is not None
-        level = s.get("level") if has_score else None
+        shown = s if has_score else {}
+        held = None
+        # 打っていない（判定保留）ときも段階は出しておく（12/16 チームで決定）
+        #   起動してからスコアが出ていれば、その前回の段階（held = "last"）
+        #   起動した直後でまだ出ていなければ「元気」（held = "start"）。打ったデータがたまれば、いつも通りに変わる
+        if baseline_ready and not has_score:
+            last = self._held_score()
+            if last is not None:
+                shown, held = last, "last"
+            else:
+                shown, held = {"level": LEVELS[0]}, "start"
+        level = shown.get("level")
         if level is not None and level not in LEVELS:
             log.warning("知らない level です: %r", level)
         return {
-            "score": _clean(s.get("score")) if has_score else None,
+            "score": _clean(shown.get("score")),
             "level": level,
-            "reason": s.get("reason") if has_score else None,
-            "top_metric": s.get("top_metric") if has_score else None,
+            "reason": shown.get("reason"),
+            "top_metric": shown.get("top_metric"),
             "pending": pending,
+            # 判定保留のときに代わりに出している段階：last（前回の段階）／start（起動した直後の元気）／None
+            "held": held,
             "baseline_ready": baseline_ready,
             "updated_ms": _clean(s.get("minute_ms") or s.get("updated_ms")),
             "recording": self.recording(),
