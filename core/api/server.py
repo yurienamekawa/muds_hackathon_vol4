@@ -74,6 +74,10 @@ def create_app(db: Database) -> FastAPI:
     def suggestion_try(body: dict = Body(default={})):
         return svc.try_suggestion(body)
 
+    @app.post("/assignments/open")
+    def assignments_open(body: dict = Body(default={})):
+        return svc.open_assignment(body)
+
     @app.post("/self-report")
     def self_report(body: dict = Body(...)):
         return svc.self_report(body)

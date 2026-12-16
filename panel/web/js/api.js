@@ -106,7 +106,22 @@ export async function getBreaks(fromMs, toMs) {
 
 export async function getSuggestion() {
   const r = await request("GET", "/suggestion");
-  return r.suggestion; // null のこともある
+  const s = r.suggestion; // null のこともある
+  if (!s) return s;
+  // クラスルームの課題（#36）。ないときは null
+  const a = s.assignment;
+  return {
+    ...s,
+    assignment: a ? {
+      id: a.id, title: a.title, course: a.course, dueMs: a.due_ms, hoursLeft: a.hours_left,
+      urgent: a.urgent, message: a.message,
+    } : null,
+  };
+}
+
+// 課題のクラスルームのページを開く（本体がいつものブラウザで開く）
+export async function openAssignment(id) {
+  return request("POST", "/assignments/open", { id });
 }
 
 export async function trySuggestion(id) {
@@ -141,6 +156,10 @@ function mock(method, path, body) {
   if (base === "/recording/pause") { mockRecording = false; return Promise.resolve({ ok: true, recording: false }); }
   if (base === "/recording/resume") { mockRecording = true; return Promise.resolve({ ok: true, recording: true }); }
   if (base === "/suggestion/try") return Promise.resolve({ ok: true, id: body.id });
+  if (base === "/assignments/open") {
+    console.log("[mock] クラスルームを開く", body);
+    return Promise.resolve({ ok: true, id: body.id });
+  }
   if (base === "/self-report") {
     console.log("[mock] 自己申告", body);
     return Promise.resolve({ ok: true, id: 1 });
@@ -236,6 +255,11 @@ function mock(method, path, body) {
         id: 12, kind: "move", level: "tired", shown_ms: now - 3 * MIN, tried: false,
         title: "手を動かす作業", detail: "手を動かすと進めやすい、小さな作業をひとつ選びましょう",
         examples: ["資料の見出しを整える", "文書の下書きを進める", "机の上を片付ける"],
+        assignment: {
+          id: "d1", title: "レポート第3回（回帰分析）", course: "統計学Ⅱ", due_ms: now + 5 * 60 * MIN,
+          hours_left: 5, urgent: true, link: "https://classroom.google.com/",
+          message: "〆切が近いです。まずは提出できる形にするところまで進めましょう",
+        },
       } : null,
     });
   }
