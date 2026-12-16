@@ -18,6 +18,7 @@ ROLES: dict[str, tuple[str, str]] = {
     "core": ("core.main", "main"),                            # 記録・API・送信
     "menubar": ("menubar.app", "main"),                       # メニューバーだけ
     "self-report": ("panel.self_report_window", "main"),      # 自己申告のバーの小さい窓
+    "check-permission": ("app.permission", "main"),           # 入力監視が許可されたか（許可を待つ間に使う）
 }
 
 

@@ -204,3 +204,51 @@ class ConsentTest(TempDataDir):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PermissionWaitTest(unittest.TestCase):
+    def test_waits_until_granted(self):
+        from app import launcher
+
+        answers = iter([False, False, True])
+        t = [0.0]
+        with mock.patch.object(launcher, "permission_granted", side_effect=lambda: next(answers)):
+            ok = launcher.wait_for_permission(timeout_s=60, poll_s=2,
+                                              sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
+        self.assertTrue(ok)
+        self.assertEqual(t[0], 4)
+
+    def test_gives_up(self):
+        from app import launcher
+
+        t = [0.0]
+        with mock.patch.object(launcher, "permission_granted", return_value=False):
+            ok = launcher.wait_for_permission(timeout_s=10, poll_s=2,
+                                              sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
+        self.assertFalse(ok)
+
+    def test_flow_opens_settings_then_continues(self):
+        from app import launcher
+        import core.logger.input_tap as tap
+
+        with mock.patch.object(tap, "has_input_monitoring_permission", return_value=False), \
+                mock.patch.object(launcher, "dialog", return_value="設定を開く"), \
+                mock.patch("subprocess.run") as run, \
+                mock.patch.object(launcher, "wait_for_permission", return_value=True):
+            self.assertTrue(launcher.ensure_permission())
+        self.assertIn(launcher.INPUT_MONITORING_URL, run.call_args[0][0])
+
+    def test_later_quits(self):
+        from app import launcher
+        import core.logger.input_tap as tap
+
+        with mock.patch.object(tap, "has_input_monitoring_permission", return_value=False), \
+                mock.patch.object(launcher, "dialog", return_value="あとで"), \
+                mock.patch.object(launcher, "wait_for_permission", side_effect=AssertionError("待たない")):
+            self.assertFalse(launcher.ensure_permission())
+
+    def test_check_permission_role(self):
+        from app.launch import role_cmd
+
+        with mock.patch.object(config, "FROZEN", False):
+            self.assertEqual(role_cmd("check-permission"), [sys.executable, "-m", "app.permission"])

@@ -31,6 +31,8 @@ CORE_RESTARTS = 3                         # 記録が落ちたときに起動し
 LAUNCH_AGENT_LABEL = "jp.muds.fatigue-log"
 LAUNCH_AGENT_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
 INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+PERMISSION_WAIT_S = 10 * 60               # 設定画面を開いてから、オンにされるのを待つ時間
+PERMISSION_POLL_S = 2
 
 CONSENT_TEXT = (
     "fatigue-log は、キーボードとマウスの使い方から、今の疲れ具合を推定するアプリです。\n\n"
@@ -47,7 +49,14 @@ SYNC_TEXT = (
 PERMISSION_TEXT = (
     "記録には「入力監視」の許可が必要です。\n\n"
     "「設定を開く」を押して、一覧の fatigue-log をオンにしてください。"
-    "オンにすると「終了して再度開く」と出るので、それを押せば記録が始まります。"
+    "オンにすると、自動で記録が始まります。\n"
+    "（「終了して再度開く」と出たら、それを押しても大丈夫です）"
+)
+PERMISSION_TIMEOUT_TEXT = (
+    "「入力監視」がオンになりませんでした。\n\n"
+    "システム設定 → プライバシーとセキュリティ → 入力監視 で fatigue-log をオンにしてから、"
+    "もう一度 fatigue-log を開いてください。\n"
+    "一覧にあるのにオンにしても始まらないときは、一覧から fatigue-log を「−」で消して、開き直してください。"
 )
 
 
@@ -95,14 +104,40 @@ def ensure_consent() -> bool:
 # ----------------------------------------------------------------------
 # 2. 入力監視の許可
 # ----------------------------------------------------------------------
+def permission_granted() -> bool:
+    """入力監視が許可されたか。毎回新しいプログラムで確かめる（このプログラムの中だと変化が見えないことがある）。"""
+    try:
+        return subprocess.run(role_cmd("check-permission"), timeout=30,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def wait_for_permission(timeout_s: float = PERMISSION_WAIT_S, poll_s: float = PERMISSION_POLL_S,
+                        sleep=time.sleep, clock=time.monotonic) -> bool:
+    """オンにされるまで待つ。オンになったら True、時間切れなら False。"""
+    end = clock() + timeout_s
+    while clock() < end:
+        if permission_granted():
+            return True
+        sleep(poll_s)
+    return False
+
+
 def ensure_permission() -> bool:
-    """「入力監視」が許可されていれば True。なければ一覧に追加して設定画面を案内し、False。"""
+    """「入力監視」が許可されていれば True。なければ一覧に追加して設定画面を案内し、オンにされるまで待つ。"""
     from core.logger.input_tap import has_input_monitoring_permission
 
     if has_input_monitoring_permission(ask=True):       # ask=True で、一覧に fatigue-log が出る
         return True
-    if dialog(PERMISSION_TEXT, ["あとで", "設定を開く"], "設定を開く") == "設定を開く":
-        subprocess.run(["open", INPUT_MONITORING_URL], check=False)
+    if dialog(PERMISSION_TEXT, ["あとで", "設定を開く"], "設定を開く") != "設定を開く":
+        return False
+    subprocess.run(["open", INPUT_MONITORING_URL], check=False)
+    log.info("入力監視がオンになるのを待っています（最大 %d 分）", PERMISSION_WAIT_S // 60)
+    if wait_for_permission():
+        log.info("入力監視がオンになりました。記録を始めます")
+        return True
+    dialog(PERMISSION_TIMEOUT_TEXT, ["OK"], "OK")
     return False
 
 

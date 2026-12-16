@@ -20,7 +20,8 @@ bash scripts/build_app.sh
 ## 自分の Mac で試す
 1. ターミナルで動かしている記録を止める（`pkill -f core.main; pkill -f menubar.app`）
 2. `open dist/fatigue-log.app`
-3. 初めてなら：同意 →「送る／送らない」→「入力監視」の案内 → 設定で fatigue-log をオン →「終了して再度開く」
+3. 初めてなら：同意 →「送る／送らない」→「入力監視」の案内 → 設定で fatigue-log をオン → 自動で記録が始まる（最大10分待つ）
+   - 作り直したあとは、前の .app の許可が残っていて、オンにしても始まらないことがある。そのときは下の「最初からやり直す」の `tccutil reset` をしてから開く
 4. メニューバーにアイコンが出て、記録が始まる
 
 .app のデータは `~/Library/Application Support/fatigue-log/` に入る（ターミナルで動かすときの `data/` とは別）。
