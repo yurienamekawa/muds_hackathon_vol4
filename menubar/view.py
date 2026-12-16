@@ -18,7 +18,7 @@ from pathlib import Path
 
 from core import config
 
-ICON_DIR = Path(__file__).resolve().parent / "icons"
+ICON_DIR = config.ROOT_DIR / "menubar" / "icons"     # .app のときは .app の中（#41）
 
 # 段階の日本語（画面の言葉。段階を変えたらここも足す）
 LEVEL_LABELS = {

@@ -1,0 +1,3 @@
+# .app を作るときだけ使う（Issue #41）。ふだんの開発では入れなくてよい
+-r requirements.txt
+pyinstaller==6.21.0

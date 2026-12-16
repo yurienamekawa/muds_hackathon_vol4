@@ -167,6 +167,9 @@ class Syncer:
         return sent
 
     def start(self) -> None:
+        if not config.SYNC_ENABLED:
+            log.info("「送らない」設定なので、Supabase には送りません（記録と計算はこのパソコンの中で続けます）")
+            return
         if not config.SUPABASE_URL or not config.SUPABASE_ANON_KEY:
             log.warning("SUPABASE_URL / SUPABASE_ANON_KEY が空なので、Supabase には送りません（記録は続けます）")
             return

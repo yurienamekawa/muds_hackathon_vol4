@@ -27,6 +27,7 @@ from pathlib import Path
 
 import rumps
 
+from core import config
 from core.storage.db import now_ms
 from menubar.view import LEVEL_LABELS, render
 
@@ -37,7 +38,7 @@ REFRESH_S = 60
 DEMO_SWITCH_S = 4.0
 PANEL_SIZE = (360, 480)       # パネルの大きさ（幅, 高さ）
 ICON_SIZE = (24, 24)          # メニューバーのアイコンの大きさ（pt）
-PANEL_WEB_DIR = Path(__file__).resolve().parents[1] / "panel" / "web"
+PANEL_WEB_DIR = config.ROOT_DIR / "panel" / "web"
 DEMO_SCORES = (
     ("calm", 10.0),
     ("slightly_tired", 30.0),
@@ -60,6 +61,8 @@ def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0)
 
 OFFLINE_HTML = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
 <h3>本体が動いていません</h3><p>ターミナルで <code>python -m core.main</code> を起動してください。</p></body></html>"""
+OFFLINE_HTML_APP = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
+<h3>記録を準備しています</h3><p>少し待ってから開き直してください。ずっとこのままなら、アプリを終了して開き直してください。</p></body></html>"""
 
 
 class _QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -118,7 +121,7 @@ class Popover:
         if self.demo_server is not None:
             self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(self.demo_server.url)))
         elif call("GET", "/status", timeout=1.0) is None:
-            self.web.loadHTMLString_baseURL_(OFFLINE_HTML, None)
+            self.web.loadHTMLString_baseURL_(OFFLINE_HTML_APP if config.FROZEN else OFFLINE_HTML, None)
         else:
             self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(API + "/ui/")))
         NSApp.activateIgnoringOtherApps_(True)
@@ -163,14 +166,24 @@ def notify(title: str, message: str) -> None:
 
 
 class MenubarApp(rumps.App):
-    def __init__(self, mock_level: str | None = None, demo: bool = False) -> None:
+    def __init__(self, mock_level: str | None = None, demo: bool = False,
+                 app_mode: bool = False, login_item=None) -> None:
+        """app_mode：.app から開いたとき（#41）。「終了」で記録も止まる。
+        login_item：(今オンか, オン／オフにする) の関数の組。あれば「ログイン時に起動」をメニューに出す。"""
         super().__init__("fatigue-log", title="…", quit_button=None)
+        self.app_mode = app_mode
+        self._login_item = login_item
         self.info = [rumps.MenuItem(""), rumps.MenuItem("")]
         self.open_item = rumps.MenuItem("パネルを開く", callback=self.open_panel)
         self.report_item = rumps.MenuItem("今の疲れを申告", callback=self.self_report)
         self.pause_item = rumps.MenuItem("一時停止", callback=self.toggle_pause)
-        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, None,
-                     rumps.MenuItem("終了", callback=self.quit)]
+        extra = []
+        if login_item is not None:
+            self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
+            self.login_menu_item.state = int(bool(login_item[0]()))
+            extra = [self.login_menu_item]
+        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, *extra, None,
+                     rumps.MenuItem("終了（記録も止める）" if app_mode else "終了", callback=self.quit)]
         self.recording = True
         self.popover: Popover | None = None
         self._ns_menu = None
@@ -311,13 +324,22 @@ class MenubarApp(rumps.App):
                 "prompt_ms": prompt_ms, "response": "answered", "fatigue": fatigue, "answer_ms": now_ms(),
             })
             if res is None:
-                notify("申告を保存できませんでした", "本体（python -m core.main）が新しいコードで動いているか確かめてください")
+                notify("申告を保存できませんでした",
+                       "記録が動いていません。アプリを開き直してください" if self.app_mode
+                       else "本体（python -m core.main）が新しいコードで動いているか確かめてください")
 
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
 
     def toggle_pause(self, _sender) -> None:
         call("POST", "/recording/resume" if not self.recording else "/recording/pause")
         self.refresh(None)
+
+    def toggle_login_item(self, sender) -> None:
+        if self._login_item is None:
+            return
+        on = not bool(sender.state)
+        if self._login_item[1](on):
+            sender.state = int(on)
 
     def quit(self, _sender) -> None:
         if self.popover is not None:

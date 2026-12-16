@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 HOST = "127.0.0.1"
 PORT = 8765
-WEB_DIR = Path(__file__).resolve().parents[2] / "panel" / "web"
+WEB_DIR = config.ROOT_DIR / "panel" / "web"     # .app のときは .app の中（#41）
 PIPELINE_INTERVAL_S = 60
 
 
