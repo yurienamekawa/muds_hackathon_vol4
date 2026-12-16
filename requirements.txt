@@ -6,6 +6,7 @@ pyobjc-core==13.1
 pyobjc-framework-Cocoa==13.1
 pyobjc-framework-Quartz==13.1
 pyobjc-framework-ApplicationServices==13.1
+pyobjc-framework-EventKit==13.1     # カレンダーの予定を読む（#37）
 
 # Supabaseへの送信、設定の読み込み
 supabase==2.34.1

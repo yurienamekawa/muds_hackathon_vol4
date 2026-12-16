@@ -216,8 +216,20 @@ class Service:
         fn = _optional("suggest", "suggest")
         if fn is None:
             return {"suggestion": None, "level": st["level"]}
-        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path, assignments=self._assignments()) or None
+        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path, assignments=self._assignments(),
+               events=self._events()) or None
         return {"suggestion": s, "level": st["level"]}
+
+    @staticmethod
+    def _events() -> list[dict] | None:
+        """カレンダーの予定（#37）。取れなくても提案は出す。"""
+        try:
+            from core import schedule
+
+            return schedule.load_events(now_ms())
+        except Exception:
+            log.exception("カレンダーの予定を読めませんでした")
+            return None
 
     @staticmethod
     def _assignments() -> list[dict] | None:
@@ -332,4 +344,10 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
         done["classroom"] = classroom.refresh_if_stale(now)
     except Exception:
         log.exception("クラスルームの課題の取りなおしでエラー")
+    try:
+        from core import schedule   # 10分に1回、カレンダーの予定を取りなおす（#37）
+
+        done["calendar"] = schedule.refresh_if_stale(now)
+    except Exception:
+        log.exception("カレンダーの予定の取りなおしでエラー")
     return done

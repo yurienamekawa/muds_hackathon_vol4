@@ -18,7 +18,7 @@ DB は読み取り専用で開くので、記録中のデータを壊さない�
   ・明日と同じ曜日の、過去 DETAIL_FORECAST_WEEKS 週ぶんのスコアを時間帯ごとに平均する（本人の過去データ）
   ・帯（low〜high）は、その時間帯の分ごとのスコアの 25%〜75%
   ・rest_hour：同じ曜日に、作業の途中で記録が止まっていた（休憩した）時間がいちばん長い時間帯
-  ・カレンダーの予定（events）はまだ使わない（#37）。いつも空のリスト
+  ・カレンダーの予定（events）は core.schedule から（#37）。使っていなければ空のリスト
 
 今日の休憩（breaks）
   ・gaps のうち DETAIL_BREAK_MIN 分以上のもの。今日のグラフの「休憩」の線に使う
@@ -26,6 +26,7 @@ DB は読み取り専用で開くので、記録中のデータを壊さない�
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -36,6 +37,8 @@ import pandas as pd
 from core import config
 from core.analysis.baseline import get_baseline
 from core.analysis.score import z_scores
+
+log = logging.getLogger(__name__)
 
 MIN_MS = 60_000
 DAY_MS = 24 * 60 * MIN_MS
@@ -240,6 +243,17 @@ def _rest_hour(gaps: pd.DataFrame, scores: pd.DataFrame, hours: list[int], n_day
     return best if minutes[best] / n_days >= config.DETAIL_BREAK_MIN else None
 
 
+def _events_for(day, hours: list[int], now_ms: int) -> list[dict]:
+    """その日のカレンダーの予定（#37）。取れないときや使っていないときは空。予定の名前はパソコンの中だけで使う。"""
+    try:
+        from core import schedule
+
+        return schedule.events_for_day(schedule.load_events(now_ms), day, hours)
+    except Exception:
+        log.exception("カレンダーの予定を読めませんでした")
+        return []
+
+
 def _threshold() -> float:
     """「ここからかなり疲れ」の線：tired の上の区切り（very_tired の始まり）。"""
     return float(dict(config.SCORE_LEVELS)["tired"])
@@ -292,7 +306,7 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
         "hours": rows,
         "peak": {"hour": peak["hour"], "score": peak["mean"]} if ready and peak else None,
         "rest_hour": rest,
-        "events": [],                         # カレンダーの予定（#37 でつなぐ）
+        "events": _events_for(tomorrow, hours, now_ms),   # 明日のカレンダーの予定（#37）
     }
 
 

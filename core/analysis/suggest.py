@@ -15,6 +15,7 @@
     suggest("tired", user_id=uid, db_path=path)       出した提案を保存し、id つきで返す
     record_try(uid, {"id": 12})                       「やってみる」を押した
     suggest("calm", assignments=[...], now=t)         課題つき（assignments は core.classroom の形）
+    suggest("calm", events=[...], now=t)              予定つき（events は core.schedule の形）
 """
 
 from __future__ import annotations
@@ -59,6 +60,30 @@ def pick_assignment(level: str, assignments: list[dict] | None, now: int) -> dic
     }
 
 
+def pick_next_event(level: str, events: list[dict] | None, now: int) -> dict | None:
+    """これから CALENDAR_SOON_MIN 分以内に始まる予定（#37）。なければ None。
+
+    予定の名前は画面に出すだけで、suggestions テーブルには書かない（Supabase に送らないため）。
+    """
+    if not events:
+        return None
+    from core import schedule
+
+    e = schedule.next_event(events, now)
+    if e is None:
+        return None
+    minutes = max(1, round((e["start_ms"] - now) / 60_000))
+    urgent = minutes <= config.CALENDAR_URGENT_MIN
+    if urgent:
+        message = f"次の予定まであと{minutes}分。区切りのいいところで準備しましょう"
+    elif config.SUGGEST_BY_LEVEL.get(level) == "rest":
+        message = f"次の予定まであと{minutes}分。それまで少し休みましょう"
+    else:
+        message = f"次の予定まであと{minutes}分。それまでに終わる大きさの作業にしましょう"
+    return {"id": e["id"], "title": e["title"], "start_ms": e["start_ms"], "minutes_left": minutes,
+            "urgent": urgent, "message": message}
+
+
 def _connect(db_path: Path | str | None) -> sqlite3.Connection:
     from core.storage.db import SCHEMA_PATH
 
@@ -71,11 +96,13 @@ def _connect(db_path: Path | str | None) -> sqlite3.Connection:
 
 
 def suggest(level: str, user_id: str | None = None, db_path: Path | str | None = None,
-            now: int | None = None, assignments: list[dict] | None = None) -> dict | None:
+            now: int | None = None, assignments: list[dict] | None = None,
+            events: list[dict] | None = None) -> dict | None:
     """疲れの段階から提案を1つ返す。知らない段階（判定保留など）なら None。
 
     user_id を渡すと、出した提案を suggestions に残し、返す dict に id と shown_ms がつく。
     assignments（クラスルームの課題）を渡すと、返す dict に assignment（課題1つ、なければ None）がつく。
+    events（カレンダーの予定、#37）を渡すと、返す dict に next_event（もうすぐ始まる予定、なければ None）がつく。
     """
     if level not in config.SUGGEST_BY_LEVEL:
         return None
@@ -83,6 +110,7 @@ def suggest(level: str, user_id: str | None = None, db_path: Path | str | None =
     card = _suggest_card(level, user_id, db_path, now)
     # 課題は毎回選びなおす（提出したらすぐ消えるように）。提案の保持（10分）とは別
     card["assignment"] = pick_assignment(level, assignments, now)
+    card["next_event"] = pick_next_event(level, events, now)
     return card
 
 

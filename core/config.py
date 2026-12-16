@@ -186,3 +186,16 @@ ASSIGNMENT_TEXT = {
     "exhausted": {"urgent": "最低限で出しましょう。疲れでミスが出やすいので、提出前に見直しを",
                   "relaxed": "〆切まで余裕があります。先に15分休んでから取りかかりましょう"},
 }
+
+# カレンダーの予定（Issue #37）。Mac の「カレンダー」アプリから読む（Google カレンダーも、Mac に追加してあれば読める）
+# 取り方は .env の CALENDAR（mac / dummy / off。core/schedule を見る）。予定の名前は data/calendar_cache.json に置くだけ（SQLite・Supabase には入れない）
+CALENDAR_CACHE_PATH: Path = DATA_DIR / "calendar_cache.json"   # 前回取ってきた予定
+CALENDAR_REFRESH_MIN = 10     # 取りなおす間隔（分）。Mac の中から読むだけなので軽い
+CALENDAR_SOON_MIN = 60        # 次の予定がこの分数以内なら、提案に「次の予定まであと○分」を出す
+CALENDAR_URGENT_MIN = 15      # 次の予定までこれより短ければ「準備を」の言い方にする
+# 予定の名前にこの文字が入っていたら外す（休講・お休み・中止 など）
+CALENDAR_EXCLUDE_WORDS = ["休", "中止", "キャンセル", "延期"]
+# ただし、こちらも入っていたら外さない（休日出勤・休日バイト など、休みではなく予定がある）
+CALENDAR_KEEP_WORDS = ["出勤", "バイト", "仕事", "シフト"]
+# このカレンダーの予定は使わない（名前に入っていたら）。.env の CALENDAR_NAMES で使うカレンダーを指定したときは、そちらが優先
+CALENDAR_SKIP_CALENDARS = ["祝日", "Holiday", "holiday", "誕生日", "Birthday", "birthday"]

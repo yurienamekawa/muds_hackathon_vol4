@@ -104,6 +104,10 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
       "id": "123:456", "title": "レポート第3回", "course": "統計学Ⅱ", "due_ms": 1765626000000,
       "hours_left": 5.0, "urgent": true, "link": "https://classroom.google.com/c/.../a/.../details",
       "message": "〆切が近いです。まずは提出できる形にするところまで進めましょう"
+    },
+    "next_event": {
+      "id": "ABC123", "title": "ゼミ", "start_ms": 1765610400000, "minutes_left": 40, "urgent": false,
+      "message": "次の予定まであと40分。それまでに終わる大きさの作業にしましょう"
     }
   }
 }
@@ -116,6 +120,10 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   - `hours_left`：〆切までの残り時間（時間、小数1桁）。`urgent`：24時間を切っているか
   - `message`：疲れの段階 × `urgent` で変わる勧め方（core/config.py の ASSIGNMENT_TEXT）
   - 課題は毎回選びなおす（提出すると、次に取りなおしたとき＝最大1時間後に消える）。提案の10分の保持とは別
+- `next_event`：もうすぐ始まるカレンダーの予定（#37、docs/calendar.md）。60分以内に始まる予定のうち一番近いもの。なければ `null`
+  - `minutes_left`：始まるまでの分。`urgent`：15分を切っているか
+  - `message`：「区切りのいいところで準備を」「それまでに終わる大きさの作業を」「それまで少し休みましょう（休むのとき）」
+  - 予定の名前（`title`）はパソコンの中だけで使う（Supabase には送らない）
 
 ### 課題を開く　`POST /assignments/open`
 送るもの：`{ "id": "123:456" }`　返すもの：`{ "ok": true, "id": "123:456" }`
@@ -171,7 +179,7 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - `peak_hours`：直近14日のスコアの、時間帯（日本時間 9〜20時）ごとの平均。`level` は本人の中での濃さ 0〜3
 - `forecast`：明日と同じ曜日の、過去8週のスコアの時間帯（9〜21時）ごとの平均。`low`〜`high` は分ごとのスコアの 25%〜75%。
   `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は同じ曜日に作業の途中で休憩していた時間帯（なければ `null`）。
-  `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` はカレンダーの予定（#37 でつなぐまで空）
+  `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` は明日のカレンダーの予定（#37）：`{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}`（`end_hour` は含まない。名前は6文字まで）。カレンダーを使っていなければ空
 
 ## 9. 休憩　`GET /breaks?from_ms=...&to_ms=...`
 記録が止まっていた時間（gaps）のうち5分以上のもの。今日のグラフの「休憩」の線に使う。省略すると直近24時間。
@@ -195,6 +203,7 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
 | `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
 | `classroom.load_assignments(now)` ／ `classroom.open_in_browser(id, now)` | #36 | `/suggestion` の `assignment`、`/assignments/open` |
+| `schedule.load_events(now)` ／ `schedule.events_for_day(events, day, hours)` | #37 | `/suggestion` の `next_event`、`/detail` の `forecast.events` |
 | `detail.detail(user_id, now_ms, db_path)` ／ `detail.breaks(user_id, from_ms, to_ms, db_path)` | #17 | `/detail`、`/breaks` |
 
 ## 未決のこと
