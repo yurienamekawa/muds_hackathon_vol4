@@ -5,6 +5,9 @@ core.logger.self_report が、聞く時刻になったら別のプログラム�
 
     python -m panel.self_report_window          試しに出す（答えた値を表示するだけで、保存はしない）
 
+全画面で作業しているときも、画面（デスクトップ）を切り替えずに、今の画面の右上に重ねて出す。
+（メニューバーのアプリと同じ「Dock に出ないアプリ」として開き、全画面の上にも出せる窓にする。手前に引っぱらない）
+
 答えたら 1 行の JSON {"fatigue": 64} を出して終わる。閉じた・時間切れなら何も出さずに終わる。
 出せなかったとき（pywebview がない、など）は終了コード 2 で終わる → 呼んだ側は Mac の選択ウィンドウで聞き直す。
 """
@@ -18,6 +21,48 @@ import threading
 URL = "http://127.0.0.1:8765/ui/self-report.html?native=1"
 SIZE = (380, 200)       # 幅, 高さ
 MARGIN = (16, 40)       # 画面の右上からの余白（右, 上）。メニューバーの下あたりに出す
+
+
+# Mac の値（AppKit）
+_ACCESSORY = 1                                   # NSApplicationActivationPolicyAccessory：Dock に出ないアプリ
+_JOIN_ALL_SPACES = 1 << 0                        # NSWindowCollectionBehaviorCanJoinAllSpaces：今見ている画面に出る
+_FULLSCREEN_AUXILIARY = 1 << 8                   # NSWindowCollectionBehaviorFullScreenAuxiliary：全画面の上にも出せる
+_STATUS_LEVEL = 25                               # NSStatusWindowLevel：ほかの窓より手前
+
+
+def _as_accessory() -> None:
+    """このプログラムを「Dock に出ないアプリ」にする。普通のアプリだと、窓を出したときに Mac が
+    このアプリの画面（デスクトップ）へ切り替えてしまい、全画面の作業から追い出される。"""
+    try:
+        from AppKit import NSApplication
+
+        NSApplication.sharedApplication().setActivationPolicy_(_ACCESSORY)
+    except Exception:
+        pass
+
+
+def _float_over_fullscreen() -> None:
+    """出した窓を、全画面の作業の上にも重ねて出せるようにする（画面は切り替えない）。"""
+    try:
+        from AppKit import NSApplication
+
+        app = NSApplication.sharedApplication()
+        app.setActivationPolicy_(_ACCESSORY)
+        for win in app.windows():
+            win.setCollectionBehavior_(win.collectionBehavior() | _JOIN_ALL_SPACES | _FULLSCREEN_AUXILIARY)
+            win.setLevel_(_STATUS_LEVEL)
+            win.orderFrontRegardless()
+    except Exception as e:   # うまくいかなくてもバーは出す
+        print(f"全画面の上に出す設定ができませんでした: {e}", file=sys.stderr)
+
+
+def _on_shown() -> None:
+    try:
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(_float_over_fullscreen)   # 窓の設定は Mac の決まりで「表の流れ」から
+    except Exception:
+        _float_over_fullscreen()
 
 
 class _Api:
@@ -45,6 +90,7 @@ def main() -> int:
         return 2
 
     api = _Api()
+    _as_accessory()
     try:
         screens = webview.screens
         w, h = SIZE
@@ -56,7 +102,9 @@ def main() -> int:
         api.window = webview.create_window(
             "疲れ度合い", URL, width=w, height=h, x=x, y=y,
             resizable=False, on_top=True, js_api=api,
+            focus=False,   # 手前に引っぱらない（全画面から追い出さない）
         )
+        api.window.events.shown += _on_shown
         webview.start()
     except Exception as e:   # ウィンドウを出せなかった
         print(f"ウィンドウを出せませんでした: {e}", file=sys.stderr)
