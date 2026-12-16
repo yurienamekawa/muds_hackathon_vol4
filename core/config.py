@@ -166,6 +166,10 @@ DETAIL_FORECAST_MIN_MINUTES = 60   # スコアの分がこれより少ないう�
 DETAIL_FORECAST_WEEKDAY_WEIGHT = 3.0
 DETAIL_FORECAST_WEEKDAY_MIN_DAYS = 2   # 同じ曜日のデータがこの日数あれば、画面を「いつもの○曜日」にする（なければ「これまでの平均」）
 DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gaps）を「休憩」として出す
+# 明日の予測の「ここで休憩」（おすすめの休憩）：ピークがこのスコア以上（「疲れ」の始まり）なら、
+# ピークの1〜3時間前のうち、予定の入っていない一番ピークに近い時間をすすめる（#37）
+DETAIL_REST_SUGGEST_MIN_SCORE = 40
+DETAIL_REST_SUGGEST_BEFORE_H = 3
 
 # クラスルームの課題（Issue #36）。取り方は .env の CLASSROOM（api / dummy / off。core/classroom を見る）
 # 課題名・授業名は data/classroom_cache.json に置くだけ（SQLite・Supabase には入れない）

@@ -207,16 +207,30 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(f["status"], "learning")
         self.assertEqual(f["events"], ev)
 
-    def test_forecast_rest_hour(self):
-        """作業の途中で記録が止まっていた時間帯が rest_hour。朝・夜の止まりは数えない。"""
-        day = (2026, 12, 9)
-        self.scores(jst(*day, 9), 180, 30)       # 9〜12時
-        self.scores(jst(*day, 13), 300, 50)      # 13〜18時
-        self.gap(jst(*day, 12), jst(*day, 13), "sleep")             # 昼休み
-        self.gap(jst(*day, 0), jst(*day, 9), "app_off")             # 朝（作業の前）
-        self.gap(jst(*day, 18), jst(*day, 23, 59), "app_off")       # 夜（作業のあと）
+    def test_forecast_suggested_rest(self):
+        """おすすめの休憩：ピークの前で、予定の入っていない一番近い時間。"""
+        for day in (2, 9):
+            self.scores(jst(2026, 12, day, 10), 60, 20)
+            self.scores(jst(2026, 12, day, 16), 60, 70)          # 16時がピーク
         f = detail.forecast("test", NOW, db_path=self.path)
-        self.assertEqual(f["rest_hour"], 12)
+        self.assertEqual(f["peak"]["hour"], 16)
+        self.assertEqual(f["rest_hour"], 15)                      # 予定がなければ1時間前
+        busy = [{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}]
+        with mock.patch.object(detail, "_events_for", return_value=busy):
+            f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["rest_hour"], 13)                      # 14・15時は予定があるので13時
+
+    def test_forecast_no_rest_when_not_tired(self):
+        """ピークが「疲れ」に届かないときは、休憩をすすめない。"""
+        for day in (2, 9):
+            self.scores(jst(2026, 12, day, 10), 120, 25)
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "ready")
+        self.assertIsNone(f["rest_hour"])
+
+    def test_suggest_rest_hour_all_busy(self):
+        busy = [{"label": "x", "kind": "event", "start_hour": 9, "end_hour": 18}]
+        self.assertIsNone(detail._suggest_rest_hour({"hour": 17, "mean": 70.0}, busy, list(range(9, 22))))
 
     # --- 今日の休憩 -----------------------------------------------------
     def test_breaks(self):

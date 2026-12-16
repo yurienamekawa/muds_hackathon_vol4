@@ -108,7 +108,7 @@ button { font: inherit; cursor: pointer; }
 .detail-forecast__plot canvas { display: block; width: 100% !important; height: 100% !important; }
 .detail-forecast__threshold, .detail-forecast__rest, .detail-forecast__score { position: absolute; z-index: 1; pointer-events: none; }
 .detail-forecast__threshold { left: 6px; top: 42%; color: #b94e2d; font-size: 9px; font-weight: 600; }
-.detail-forecast__rest { left: 51%; top: 1px; color: #34794a; font-size: 9px; font-weight: 700; }
+.detail-forecast__rest { left: 51%; top: 1px; transform: translateX(-50%); white-space: nowrap; color: #34794a; font-size: 9px; font-weight: 700; }
 .detail-forecast__score { left: 68%; top: 22%; color: #c84b27; font-size: 11px; font-weight: 700; }
 .detail-forecast__events { position: absolute; z-index: 1; left: 12%; right: 6%; bottom: 22px; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); pointer-events: none; }
 .detail-forecast__events span { padding: 3px 4px; border-radius: 10px; background: #eeede9; color: #686762; text-align: center; font-size: 9px; white-space: nowrap; }

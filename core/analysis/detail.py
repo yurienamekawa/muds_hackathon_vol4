@@ -15,9 +15,9 @@ DB は読み取り専用で開くので、記録中のデータを壊さない�
   ・棒の濃さ（level 0〜3）は、本人の時間帯の中で低い〜高いを4段階にしたもの
 
 明日の予測（forecast）
-  ・明日と同じ曜日の、過去 DETAIL_FORECAST_WEEKS 週ぶんのスコアを時間帯ごとに平均する（本人の過去データ）
+  ・過去 DETAIL_FORECAST_WEEKS 週ぶんの全部の日のスコアを時間帯ごとに平均する（明日と同じ曜日は重みを大きく。本人の過去データ）
   ・帯（low〜high）は、その時間帯の分ごとのスコアの 25%〜75%
-  ・rest_hour：同じ曜日に、作業の途中で記録が止まっていた（休憩した）時間がいちばん長い時間帯
+  ・rest_hour：おすすめの休憩。疲れのピークの前で、予定の入っていない時間（「ここで休憩すると良さそう」という提案）
   ・カレンダーの予定（events）は core.schedule から（#37）。使っていなければ空のリスト
 
 今日の休憩（breaks）
@@ -220,27 +220,21 @@ def _gaps(user_id: str, since: int, until: int, db_path) -> pd.DataFrame:
     return df[df["end_ms"] - df["start_ms"] >= config.DETAIL_BREAK_MIN * MIN_MS].reset_index(drop=True)
 
 
-def _rest_hour(gaps: pd.DataFrame, scores: pd.DataFrame, hours: list[int], n_days: int) -> int | None:
-    """作業の途中（その日の最初と最後のスコアの間）で記録が止まっていた時間が、いちばん長い時間帯。
+def _suggest_rest_hour(peak: dict | None, events: list[dict], hours: list[int]) -> int | None:
+    """おすすめの休憩：ピークの1〜DETAIL_REST_SUGGEST_BEFORE_H 時間前のうち、予定の入っていない一番ピークに近い時間。
 
-    朝に記録を始める前や夜に止めたあと（作業していないだけ）は休憩に数えない。
-    1日あたり平均 DETAIL_BREAK_MIN 分に満たなければ None。
+    ピークが「疲れ」に届かないとき（DETAIL_REST_SUGGEST_MIN_SCORE 未満）や、空いている時間がないときは None。
     """
-    if gaps.empty or scores.empty or not n_days:
+    if not peak or peak["mean"] is None or peak["mean"] < config.DETAIL_REST_SUGGEST_MIN_SCORE:
         return None
-    span = scores.groupby("date")["minute_ms"].agg(["min", "max"])
-    tz = _tz()
-    minutes = {h: 0 for h in hours}
-    for g in gaps.itertuples():
-        day = datetime.fromtimestamp(g.start_ms / 1000, tz).date()
-        if day not in span.index or not (span.loc[day, "min"] < g.start_ms and g.end_ms < span.loc[day, "max"]):
-            continue
-        for t in range(int(g.start_ms) - int(g.start_ms) % MIN_MS, int(g.end_ms), MIN_MS):
-            h = datetime.fromtimestamp(t / 1000, tz).hour
-            if h in minutes:
-                minutes[h] += 1
-    best = max(hours, key=lambda h: minutes[h])
-    return best if minutes[best] / n_days >= config.DETAIL_BREAK_MIN else None
+    busy = {h for e in events for h in range(e["start_hour"], e["end_hour"])}
+    for back in range(1, config.DETAIL_REST_SUGGEST_BEFORE_H + 1):
+        h = peak["hour"] - back
+        if h < hours[0]:
+            break
+        if h not in busy:
+            return h
+    return None
 
 
 def _events_for(day, hours: list[int], now_ms: int) -> list[dict]:
@@ -309,11 +303,8 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
     n_days = int(df["date"].nunique())
     peak = max((r for r in rows if r["mean"] is not None), key=lambda r: r["mean"], default=None)
 
-    rest = None
-    if ready:
-        gaps = _gaps(user_id, since, until, db_path)
-        if not gaps.empty:
-            rest = _rest_hour(gaps[~gaps["ongoing"]], df, hours, n_days)
+    events = _events_for(tomorrow, hours, now_ms)
+    rest = _suggest_rest_hour(peak, events, hours) if ready else None
 
     return {
         "status": "ready" if ready else "learning",
@@ -326,8 +317,8 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
         "threshold": _threshold(),
         "hours": rows,
         "peak": {"hour": peak["hour"], "score": peak["mean"]} if ready and peak else None,
-        "rest_hour": rest,
-        "events": _events_for(tomorrow, hours, now_ms),   # 明日のカレンダーの予定（#37）
+        "rest_hour": rest,                    # おすすめの休憩（ピークの前の、予定のない時間）
+        "events": events,                     # 明日のカレンダーの予定（#37）
     }
 
 

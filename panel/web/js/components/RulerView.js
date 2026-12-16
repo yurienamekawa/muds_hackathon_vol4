@@ -33,7 +33,7 @@ function renderForecast(canvas, forecast, labels) {
     },
     afterDraw(instance) {
       const { scales } = instance;
-      if (restIndex >= 0) placeLabel(labels.rest, scales.x.getPixelForValue(restIndex) - 9, null);
+      if (restIndex >= 0) placeLabel(labels.rest, scales.x.getPixelForValue(restIndex), null); // 帯の真ん中に（CSS で左右中央寄せ）
       if (peakIndex >= 0) {
         placeLabel(labels.score, scales.x.getPixelForValue(peakIndex) - 8, scales.y.getPixelForValue(forecast.peak.score) - 20);
       }
@@ -115,7 +115,7 @@ function forecastHtml(forecast) {
     ? `
         <canvas aria-label="${esc(forecast.peak ? `明日の疲れ予測、${forecast.peak.hour}時ごろが一番疲れやすい` : "明日の疲れ予測")}" role="img"></canvas>
         <span class="detail-forecast__threshold">ここからかなり疲れ</span>
-        ${forecast.restHour != null ? `<span class="detail-forecast__rest">休憩</span>` : ""}
+        ${forecast.restHour != null ? `<span class="detail-forecast__rest">ここで休憩</span>` : ""}
         ${eventsHtml}`
     : `<p class="detail-forecast__empty">データをためています<br>使っているうちに予測が出ます</p>${eventsHtml}`;
   return `
