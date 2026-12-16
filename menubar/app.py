@@ -96,14 +96,15 @@ class Popover:
     def __init__(self, button, demo: bool = False) -> None:
         from AppKit import NSPopover, NSViewController
         from Foundation import NSMakeRect
-        from WebKit import WKWebView, WKWebViewConfiguration
+        from WebKit import WKWebView, WKWebViewConfiguration, WKWebsiteDataStore
 
         self.button = button
         self.demo_server = DemoPanelServer() if demo else None
         w, h = PANEL_SIZE
-        self.web = WKWebView.alloc().initWithFrame_configuration_(
-            NSMakeRect(0, 0, w, h), WKWebViewConfiguration.alloc().init()
-        )
+        conf = WKWebViewConfiguration.alloc().init()
+        # 画面のファイルをディスクに覚えない（pull やブランチの切り替えのあと、パネルだけ古い画面になるのを防ぐ）
+        conf.setWebsiteDataStore_(WKWebsiteDataStore.nonPersistentDataStore())
+        self.web = WKWebView.alloc().initWithFrame_configuration_(NSMakeRect(0, 0, w, h), conf)
         vc = NSViewController.alloc().init()
         vc.setView_(self.web)
         self.popover = NSPopover.alloc().init()
@@ -123,7 +124,9 @@ class Popover:
         elif call("GET", "/status", timeout=1.0) is None:
             self.web.loadHTMLString_baseURL_(OFFLINE_HTML_APP if config.FROZEN else OFFLINE_HTML, None)
         else:
-            self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(API + "/ui/")))
+            # 1 = NSURLRequestReloadIgnoringLocalCacheData：開くたびに新しく読む
+            self.web.loadRequest_(NSURLRequest.requestWithURL_cachePolicy_timeoutInterval_(
+                NSURL.URLWithString_(API + "/ui/"), 1, 10.0))
         NSApp.activateIgnoringOtherApps_(True)
         self.popover.showRelativeToRect_ofView_preferredEdge_(self.button.bounds(), self.button, 1)  # 1 = 下に出す
 
