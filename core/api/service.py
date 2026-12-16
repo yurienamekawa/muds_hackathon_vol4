@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from core import config
@@ -258,6 +259,23 @@ class Service:
     # ------------------------------------------------------------------
     # 自己申告 POST /self-report
     # ------------------------------------------------------------------
+    def report_streak(self) -> dict:
+        """今日が未回答なら昨日までの連続回答日数を返す。"""
+        with self.db._lock:
+            days = {row[0] for row in self.db._conn.execute(
+                "SELECT DISTINCT date(answer_ms / 1000, 'unixepoch', 'localtime') "
+                "FROM self_reports WHERE user_id = ? AND response = 'answered'",
+                (self.user_id,),
+            )}
+        day = date.today()
+        if day.isoformat() not in days:
+            day -= timedelta(days=1)
+        count = 0
+        while day.isoformat() in days:
+            count += 1
+            day -= timedelta(days=1)
+        return {"days": count}
+
     def self_report(self, body: dict) -> dict:
         response = body.get("response")
         prompt_ms = body.get("prompt_ms")

@@ -114,24 +114,50 @@ button { font: inherit; cursor: pointer; }
 .detail-forecast__event--work { grid-column: 9 / 12; }
 
 /* 自己申告のバー（#5） */
-.self-report-page { background: var(--card); }
-.self-report { width: 360px; padding: 18px 18px 14px; }
-.fatigue-bar { display: flex; flex-direction: column; gap: 10px; }
-.fatigue-bar__question { margin: 0; font-size: 15px; font-weight: 600; }
-.fatigue-bar__row { display: flex; align-items: center; gap: 10px; }
-.fatigue-bar__end { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
-.fatigue-bar__answer { align-self: flex-end; border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 18px; }
-.fatigue-bar__answer:disabled { background: var(--line); color: var(--sub); cursor: default; }
-.fatigue-bar__hint, .fatigue-bar__done { margin: 0; color: var(--sub); font-size: 11px; text-align: right; }
-
-/* バー本体：目盛りも数字もない、ただの線 */
-.fatigue-bar__range { -webkit-appearance: none; appearance: none; flex: 1; height: 28px; background: transparent; margin: 0; }
-.fatigue-bar__range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line); }
-.fatigue-bar__range::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%;
-  background: var(--card); border: 2px solid var(--sub); cursor: grab; }
-.fatigue-bar--touched .fatigue-bar__range::-webkit-slider-thumb { border-color: var(--accent); background: var(--accent); }
-.fatigue-bar__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.self-report-page {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top right, #fffbf5, transparent 70%), #f8f7f3;
+  color: #33332f;
+}
+.self-report { max-width: 700px; margin: auto; padding: 25px 22px 20px; }
+.fatigue-bar header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.fatigue-bar h1 { font-size: clamp(19px, 4vw, 25px); margin: 0; line-height: 1.4; }
+.fatigue-bar .streak { border-radius: 20px; padding: 7px 13px; background: #f8eddb; color: #825b29; font-size: 14px; }
+.fatigue-bar p { margin: 7px 0 0; font-size: 16px; color: #66645f; line-height: 1.5; }
+.fatigue-bar input {
+  appearance: none; -webkit-appearance: none; width: 100%; height: 44px;
+  display: block; margin: 13px 0 0; background: transparent; cursor: pointer;
+  --track: linear-gradient(90deg, #a2d4c3, #f9dda2 51%, #e8918e);
+  --shadow: 0 3px 9px #42352536, 0 0 1px #43342330;
+}
+.fatigue-bar input::-webkit-slider-runnable-track { height: 13px; border-radius: 10px; background: var(--track); }
+.fatigue-bar input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 31px; height: 31px; margin-top: -9px;
+  border-radius: 50%; background: white; box-shadow: var(--shadow);
+}
+.fatigue-bar input::-moz-range-track { height: 13px; border-radius: 10px; background: var(--track); }
+.fatigue-bar input::-moz-range-thumb { width: 31px; height: 31px; border: none; border-radius: 50%; background: white; box-shadow: var(--shadow); }
+.fatigue-bar .scale { display: flex; position: relative; justify-content: space-between; font-size: clamp(11px, 2.4vw, 15px); color: #514f49; }
+.fatigue-bar .scale b { display: block; font-size: 1.1em; margin-bottom: 2px; }
+.fatigue-bar .scale span:nth-child(2) { left: 25%; }
+.fatigue-bar .scale span:nth-child(3) { left: 50%; }
+.fatigue-bar .scale span:nth-child(4) { left: 75%; }
+.fatigue-bar .scale span:not(:first-child):not(:last-child) { position: absolute; transform: translateX(-50%); text-align: center; }
+.fatigue-bar .scale span:last-child { text-align: right; }
+.fatigue-bar #hint { text-align: center; margin: 20px 0 14px; font-size: 14px; color: #726e68; }
+.fatigue-bar button {
+  display: block; margin: auto; padding: 0 26px; height: 44px; border: 0; border-radius: 24px;
+  color: white; background: linear-gradient(#eb813c, #cf502f); font-size: 17px; font-weight: 700;
+  box-shadow: 0 4px 10px #dc713535;
+}
+.fatigue-bar button:disabled { background: linear-gradient(#f5af78, #f28e6c); cursor: default; }
+.fatigue-bar button:enabled:hover { filter: brightness(.94); }
+.fatigue-bar :focus-visible { outline: 2px solid #87502c; outline-offset: 3px; }
+@media (max-width: 460px) {
+  .self-report { padding: 18px 14px; }
+  .fatigue-bar .streak { font-size: 11px; padding: 5px 8px; }
+  .fatigue-bar p, .fatigue-bar #hint { font-size: 13px; }
+}
 
 /* ?mock=1 のときだけ出る帯（本物の記録ではない印） */
 .panel__mock { margin: 0 0 8px; padding: 4px 8px; border-radius: 6px; background: #fde68a; color: #78350f; font-size: 12px; text-align: center; }

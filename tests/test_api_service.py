@@ -40,6 +40,19 @@ class ServiceTest(unittest.TestCase):
         self.db.close()
         self.tmp.cleanup()
 
+    def test_report_streak(self):
+        from datetime import datetime, timedelta
+        noon = datetime.now().replace(hour=12, minute=0)
+        def ms(n):
+            return int((noon - timedelta(days=n)).timestamp() * 1000)
+        self.assertEqual(self.svc.report_streak()["days"], 0)
+        for n in (1, 1, 2, 4):
+            self.db.add_answered_report(ms(n), 20, ms(n))
+        self.db.add_ignored_report(ms(3))
+        self.assertEqual(self.svc.report_streak()["days"], 2)
+        self.db.add_answered_report(ms(0), 0, ms(0))
+        self.assertEqual(self.svc.report_streak()["days"], 3)
+
     def assertJson(self, obj):
         json.dumps(obj)   # JSON にできること
 
