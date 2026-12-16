@@ -72,6 +72,9 @@ app = BUNDLE(
         "CFBundleDisplayName": "fatigue-log",
         "CFBundleShortVersionString": "0.1.0",
         "LSUIElement": True,              # Dock に出さず、メニューバーだけに出す
+        # Mac の「カレンダー」を読む許可の画面に出す説明（#37）。これがないと Mac は許可の画面を出さずに断る
+        "NSCalendarsFullAccessUsageDescription": "今日と明日の予定を見て、「次の予定まであと○分」の提案と明日の疲れ予測に使います。予定は外に送りません。",
+        "NSCalendarsUsageDescription": "今日と明日の予定を見て、提案と明日の疲れ予測に使います。予定は外に送りません。",
         "LSMinimumSystemVersion": "12.0",
         "NSHighResolutionCapable": True,
     },
