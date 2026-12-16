@@ -7,7 +7,7 @@ const hourLabel = (hour) => `${hour}時`;
 
 let chart = null;
 
-// ラベル（休憩・ピークの値・しきい値）を、グラフの点の位置に合わせて置く
+// ラベル（休憩・しきい値）を、グラフの点の位置に合わせて置く
 function placeLabel(label, x, y) {
   if (!label) return;
   if (x != null) label.style.left = `${x}px`;
@@ -113,10 +113,9 @@ function forecastHtml(forecast) {
         </div>` : "";
   const plot = ready
     ? `
-        <canvas aria-label="${esc(forecast.peak ? `明日の疲れ予測、${forecast.peak.hour}時ごろに${Math.round(forecast.peak.score)}` : "明日の疲れ予測")}" role="img"></canvas>
+        <canvas aria-label="${esc(forecast.peak ? `明日の疲れ予測、${forecast.peak.hour}時ごろが一番疲れやすい` : "明日の疲れ予測")}" role="img"></canvas>
         <span class="detail-forecast__threshold">ここからかなり疲れ</span>
         ${forecast.restHour != null ? `<span class="detail-forecast__rest">休憩</span>` : ""}
-        ${forecast.peak ? `<span class="detail-forecast__score">${Math.round(forecast.peak.score)}</span>` : ""}
         ${eventsHtml}`
     : `<p class="detail-forecast__empty">データをためています<br>使っているうちに予測が出ます</p>${eventsHtml}`;
   return `
