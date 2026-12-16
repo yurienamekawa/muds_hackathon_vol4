@@ -67,13 +67,14 @@ class ServiceTest(unittest.TestCase):
         self.assertIn(st["level"], LEVELS)
         self.assertEqual(st["updated_ms"], T0)
 
-    def test_pending_right_after_start_is_calm(self):
-        """起動してからまだスコアが出ていない（判定保留）なら、「元気」を出しておく（held=start）。"""
+    def test_pending_right_after_start(self):
+        """起動してからまだスコアが出ていない（判定保留）なら、START_LEVEL（少し疲れ）を出しておく（held=start）。"""
         latest = {"minute_ms": T0, "score": 52.4, "level": "tired", "pending": True, "baseline_ready": True}
         with fake_module("score", get_latest_score=lambda uid, **kw: latest):
             st = self.svc.status()
         self.assertIsNone(st["score"])
-        self.assertEqual(st["level"], "calm")
+        self.assertEqual(st["level"], config.START_LEVEL)
+        self.assertEqual(st["level"], "slightly_tired")
         self.assertEqual(st["held"], "start")
         self.assertIsNone(st["reason"])
         self.assertTrue(st["pending"])

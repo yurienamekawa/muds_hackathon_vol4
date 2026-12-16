@@ -167,6 +167,9 @@ SCORE_REASON_Z = 1.0          # ズレがこれ以上（普段の範囲 中央�
 
 # 疲れの段階：(英語の名前, この値より小さければこの段階)。0〜100 を 20 ずつ5つに分ける
 #   画面の日本語は menubar/view.py の LEVEL_LABELS、提案は #11 の SUGGEST_BY_LEVEL
+# 起動した直後で、まだスコアが出ていないときに出しておく段階（12/17 チームで決定：立っている子＝少し疲れ）
+START_LEVEL = "slightly_tired"
+
 SCORE_LEVELS = [
     ("calm", 20),             # 0〜20   元気
     ("slightly_tired", 40),   # 20〜40  少し疲れ

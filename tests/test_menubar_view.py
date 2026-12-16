@@ -38,12 +38,12 @@ class MenubarViewTest(unittest.TestCase):
         self.assertEqual(v["lines"][1], "普段より打ち間違いが多め")
 
     def test_held_level_is_shown(self):
-        """判定保留でも、前回の段階（held=last）・起動した直後の元気（held=start）ならその段階で出す。"""
+        """判定保留でも、前回の段階（held=last）・起動した直後の段階（held=start）ならその段階で出す。"""
         last = view.render({**OK, "pending": True, "held": "last"})
         self.assertEqual(last["state"], "score")
-        start = view.render({**OK, "pending": True, "held": "start", "level": "calm", "score": None, "reason": None})
+        start = view.render({**OK, "pending": True, "held": "start", "level": "slightly_tired", "score": None, "reason": None})
         self.assertEqual(start["state"], "score")
-        self.assertEqual(start["lines"], ["今の疲れ：元気"])
+        self.assertEqual(start["lines"], ["今の疲れ：少し疲れ"])
         self.assertEqual(view.render({**OK, "pending": True, "held": None})["state"], "pending")
 
     def test_text_when_no_images(self):

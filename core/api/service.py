@@ -129,13 +129,13 @@ class Service:
         held = None
         # 打っていない（判定保留）ときも段階は出しておく（12/16 チームで決定）
         #   起動してからスコアが出ていれば、その前回の段階（held = "last"）
-        #   起動した直後でまだ出ていなければ「元気」（held = "start"）。打ったデータがたまれば、いつも通りに変わる
+        #   起動した直後でまだ出ていなければ config.START_LEVEL（少し疲れ。held = "start"）。打ったデータがたまれば、いつも通りに変わる
         if baseline_ready and not has_score:
             last = self._held_score()
             if last is not None:
                 shown, held = last, "last"
             else:
-                shown, held = {"level": LEVELS[0]}, "start"
+                shown, held = {"level": config.START_LEVEL}, "start"
         level = shown.get("level")
         if level is not None and level not in LEVELS:
             log.warning("知らない level です: %r", level)
@@ -145,7 +145,7 @@ class Service:
             "reason": shown.get("reason"),
             "top_metric": shown.get("top_metric"),
             "pending": pending,
-            # 判定保留のときに代わりに出している段階：last（前回の段階）／start（起動した直後の元気）／None
+            # 判定保留のときに代わりに出している段階：last（前回の段階）／start（起動した直後）／None
             "held": held,
             "baseline_ready": baseline_ready,
             "updated_ms": _clean(s.get("minute_ms") or s.get("updated_ms")),
