@@ -4,10 +4,13 @@ Mac の「カレンダー」アプリ（EventKit）から、今日と明日の�
 Google カレンダーも、Mac の「カレンダー」に Google アカウントを追加してあれば一緒に読める（Google の設定はいらない）。
 
 - 取り方は .env の CALENDAR で決める
+    google Google カレンダーから読む。クラスルームと同じ data/credentials.json を使い、
+           最初に1回 `python -m core.schedule login` でログインする（ターミナルから動かすときはこちら）
     mac    Mac の「カレンダー」から読む。最初に1回 `python -m core.schedule allow` で許可する
+           （ターミナルから動かす Python には Mac が許可の画面を出さないことがあるので、主に .app 用）
     dummy  ダミーの予定（許可なしで画面や提案を作るとき）
     off    使わない
-  空なら、もう許可してあれば mac、なければ off（許可の画面が勝手に出ないように）
+  空なら、Google にログイン済みなら google、Mac の許可があれば mac、どちらもなければ off（画面が勝手に出ないように）
 - 使わない予定
     終日の予定（休講日・祝日・誕生日など）、「予定なし（空き時間）」にしてある予定、キャンセルされた予定、
     名前に「休」「中止」などが入っている予定（ただし「休日出勤」のように予定があるものは使う。config.CALENDAR_*_WORDS）、
@@ -17,7 +20,8 @@ Google カレンダーも、Mac の「カレンダー」に Google アカウン�
   予定がどれくらい疲れるかを名前から決めつけることもしない
 
 使い方:
-    python -m core.schedule allow     カレンダーを読む許可を出す（最初に1回。許可の画面が出る）
+    python -m core.schedule login     Google カレンダーにログインする（最初に1回。ブラウザが開く）
+    python -m core.schedule allow     Mac の「カレンダー」を読む許可を出す（最初に1回。許可の画面が出る）
     python -m core.schedule list      今日と明日の予定を取ってきて表示する
 """
 
@@ -164,14 +168,111 @@ def clean(events: list[dict]) -> list[dict]:
 
 
 # ----------------------------------------------------------------------
+# Google カレンダー（Calendar API。読むだけ）
+# ----------------------------------------------------------------------
+GOOGLE_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
+
+
+def google_logged_in() -> bool:
+    return config.GOOGLE_CALENDAR_TOKEN_PATH.exists()
+
+
+def _google_credentials(interactive: bool):
+    """保存したトークンを読む。interactive=True ならブラウザでログインして保存する。"""
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    token_path = config.GOOGLE_CALENDAR_TOKEN_PATH
+    creds = None
+    if token_path.exists():
+        creds = Credentials.from_authorized_user_file(str(token_path), GOOGLE_SCOPES)
+    if creds and creds.valid:
+        return creds
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    elif interactive:
+        from google_auth_oauthlib.flow import InstalledAppFlow
+
+        if not config.CLASSROOM_CREDENTIALS_PATH.exists():
+            raise FileNotFoundError(
+                f"{config.CLASSROOM_CREDENTIALS_PATH} がありません（クラスルームと同じファイル。docs/classroom.md）")
+        flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), GOOGLE_SCOPES)
+        creds = flow.run_local_server(port=0)
+    else:
+        raise PermissionError("Google カレンダーにログインしていません（python -m core.schedule login）")
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path.write_text(creds.to_json(), encoding="utf-8")
+    os.chmod(token_path, 0o600)
+    return creds
+
+
+def _google_time(t: dict) -> tuple[int, bool]:
+    """Google の start / end を (ミリ秒, 終日か) にする。終日の予定は date だけが入っている。"""
+    if "dateTime" in t:
+        return int(datetime.fromisoformat(t["dateTime"]).timestamp() * 1000), False
+    d = datetime.fromisoformat(t["date"]).replace(tzinfo=_tz())
+    return int(d.timestamp() * 1000), True
+
+
+def from_google(item: dict, calendar_name: str) -> dict:
+    """Calendar API の予定1つを、_from_ek と同じ形にする。"""
+    start, all_day = _google_time(item.get("start", {}))
+    end, _ = _google_time(item.get("end", {}))
+    return {
+        "id": str(item.get("id", "")),
+        "title": str(item.get("summary", "")),
+        "calendar": calendar_name,
+        "start_ms": start,
+        "end_ms": end,
+        "all_day": all_day,
+        "free": item.get("transparency") == "transparent",      # 「予定なし（空き時間）」
+        "canceled": item.get("status") == "cancelled",
+    }
+
+
+def fetch_google_events(now: int, service=None) -> list[dict]:
+    """Google カレンダーから今日と明日の予定を読み、使う予定だけを返す。"""
+    if service is None:
+        from googleapiclient.discovery import build
+
+        service = build("calendar", "v3", credentials=_google_credentials(interactive=False), cache_discovery=False)
+    start, end = window(now)
+    iso = lambda ms: datetime.fromtimestamp(ms / 1000, _tz()).isoformat()   # noqa: E731
+    events = []
+    calendars = service.calendarList().list().execute().get("items", [])
+    for cal in calendars:
+        if cal.get("selected") is False:          # Google カレンダーで表示を外しているカレンダーは使わない
+            continue
+        name = cal.get("summaryOverride") or cal.get("summary", "")
+        if not calendar_wanted(name):
+            continue
+        token = None
+        while True:
+            res = service.events().list(calendarId=cal["id"], timeMin=iso(start), timeMax=iso(end),
+                                        singleEvents=True, orderBy="startTime", pageToken=token).execute()
+            events += [from_google(it, name) for it in res.get("items", [])]
+            token = res.get("nextPageToken")
+            if not token:
+                break
+    return clean(events)
+
+
+# ----------------------------------------------------------------------
 # 取ってきた予定の保存（パソコンの中だけ。Supabase には送らない）
 # ----------------------------------------------------------------------
 def source() -> str:
-    """mac / dummy / off のどれで取るか。"""
+    """google / mac / dummy / off のどれで取るか。"""
     v = os.getenv("CALENDAR", "").strip().lower()
-    if v in ("mac", "dummy", "off"):
+    if v in ("google", "mac", "dummy", "off"):
         return v
+    if google_logged_in():
+        return "google"
     return "mac" if authorized() else "off"
+
+
+def fetch(now: int) -> list[dict]:
+    """今の取り方で予定を取ってくる。"""
+    return fetch_google_events(now) if source() == "google" else fetch_events(now)
 
 
 def _read_cache(path: Path | None = None) -> dict | None:
@@ -204,15 +305,15 @@ def load_events(now: int, path: Path | None = None) -> list[dict]:
 
 def refresh_if_stale(now: int, path: Path | None = None) -> bool | None:
     """前回から CALENDAR_REFRESH_MIN 分たっていれば取りなおす。取りなおしたら True、失敗したら False、何もしなければ None。"""
-    if source() != "mac":
+    if source() not in ("google", "mac"):
         return None
     cache = _read_cache(path)
     fetched = cache.get("fetched_ms") if cache else None
     if fetched is not None and now - fetched < config.CALENDAR_REFRESH_MIN * MIN_MS:
         return None
     try:
-        events = fetch_events(now)
-    except Exception as e:   # 許可が外された など。前回の分を使う
+        events = fetch(now)
+    except Exception as e:   # 許可が外された・ネットにつながらない など。前回の分を使う
         log.warning("カレンダーの予定を取れませんでした（前回の分を使います）: %s", e)
         return False
     _write_cache(events, now, path)
@@ -285,6 +386,11 @@ def _main(argv: list[str]) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     cmd = argv[0] if argv else "list"
+    if cmd == "login":
+        _google_credentials(interactive=True)
+        print(f"ログインできました。トークンを {config.GOOGLE_CALENDAR_TOKEN_PATH} に保存しました（GitHub に上げない）")
+        print("記録（python -m core.main）を起動し直すと、予定を使い始めます")
+        return 0
     if cmd == "allow":
         if authorized():
             print("もう許可されています")
@@ -297,9 +403,10 @@ def _main(argv: list[str]) -> int:
         return 1
     if cmd == "list":
         now = int(_time.time() * 1000)
-        if source() == "mac":
-            events = fetch_events(now)
+        if source() in ("google", "mac"):
+            events = fetch(now)
             _write_cache(events, now)
+            print(f"（CALENDAR={source()}）")
         else:
             events = load_events(now)
             print(f"（CALENDAR={source()}）")

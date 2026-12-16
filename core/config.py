@@ -190,6 +190,8 @@ ASSIGNMENT_TEXT = {
 # カレンダーの予定（Issue #37）。Mac の「カレンダー」アプリから読む（Google カレンダーも、Mac に追加してあれば読める）
 # 取り方は .env の CALENDAR（mac / dummy / off。core/schedule を見る）。予定の名前は data/calendar_cache.json に置くだけ（SQLite・Supabase には入れない）
 CALENDAR_CACHE_PATH: Path = DATA_DIR / "calendar_cache.json"   # 前回取ってきた予定
+# Google カレンダーから読むときのログイン（クラスルームと同じ data/credentials.json を使う。トークンは別のファイル）
+GOOGLE_CALENDAR_TOKEN_PATH: Path = DATA_DIR / "google_calendar_token.json"
 CALENDAR_REFRESH_MIN = 10     # 取りなおす間隔（分）。Mac の中から読むだけなので軽い
 CALENDAR_SOON_MIN = 60        # 次の予定がこの分数以内なら、提案に「次の予定まであと○分」を出す
 CALENDAR_URGENT_MIN = 15      # 次の予定までこれより短ければ「準備を」の言い方にする

@@ -172,5 +172,76 @@ class SuggestWithEventTest(unittest.TestCase):
         self.assertNotIn("ひみつの予定", repr(rows))
 
 
+class FakeGoogle:
+    """Calendar API の代わり。calendarList().list().execute() と events().list(...).execute() だけ。"""
+
+    def __init__(self, calendars, events_by_cal):
+        self.calendars, self.events_by_cal, self.calls = calendars, events_by_cal, []
+
+    def calendarList(self):
+        outer = self
+
+        class L:
+            def list(self):
+                return mock.Mock(execute=lambda: {"items": outer.calendars})
+        return L()
+
+    def events(self):
+        outer = self
+
+        class E:
+            def list(self, calendarId, **kw):
+                outer.calls.append((calendarId, kw))
+                return mock.Mock(execute=lambda: {"items": outer.events_by_cal.get(calendarId, [])})
+        return E()
+
+
+class GoogleTest(unittest.TestCase):
+    def test_from_google(self):
+        e = schedule.from_google({"id": "a", "summary": "ゼミ", "start": {"dateTime": "2026-12-16T14:00:00+09:00"},
+                                  "end": {"dateTime": "2026-12-16T15:30:00+09:00"}}, "大学")
+        self.assertEqual((e["start_ms"], e["end_ms"]), (ms(2026, 12, 16, 14), ms(2026, 12, 16, 15, 30)))
+        self.assertFalse(e["all_day"] or e["free"] or e["canceled"])
+        allday = schedule.from_google({"summary": "休講日", "start": {"date": "2026-12-17"}, "end": {"date": "2026-12-18"}}, "大学")
+        self.assertTrue(allday["all_day"])
+        self.assertEqual(allday["start_ms"], ms(2026, 12, 17, 0))
+        free = schedule.from_google({"summary": "x", "transparency": "transparent", "status": "cancelled",
+                                     "start": {"dateTime": "2026-12-16T14:00:00+09:00"},
+                                     "end": {"dateTime": "2026-12-16T15:00:00+09:00"}}, "大学")
+        self.assertTrue(free["free"] and free["canceled"])
+
+    def test_fetch_filters(self):
+        def item(i, title, h, **kw):
+            return {"id": i, "summary": title, "start": {"dateTime": f"2026-12-16T{h:02d}:00:00+09:00"},
+                    "end": {"dateTime": f"2026-12-16T{h + 1:02d}:00:00+09:00"}, **kw}
+        svc = FakeGoogle(
+            [{"id": "c1", "summary": "大学"}, {"id": "c2", "summary": "日本の祝日"},
+             {"id": "c3", "summary": "隠してる", "selected": False}],
+            {"c1": [item("1", "ゼミ", 14), item("2", "2限 休講", 10), item("3", "空き", 16, transparency="transparent"),
+                    {"id": "4", "summary": "休講日", "start": {"date": "2026-12-16"}, "end": {"date": "2026-12-17"}}],
+             "c2": [item("5", "祝日", 9)], "c3": [item("6", "ひみつ", 9)]},
+        )
+        out = schedule.fetch_google_events(ms(2026, 12, 16, 13), service=svc)
+        self.assertEqual([e["title"] for e in out], ["ゼミ"])
+        self.assertEqual([c for c, _ in svc.calls], ["c1"])               # 祝日・表示を外したカレンダーは読まない
+        self.assertTrue(svc.calls[0][1]["singleEvents"])                  # くり返しの予定も1回ずつ
+
+    def test_source_prefers_google_login(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CALENDAR": ""}):
+            token = Path(d) / "t.json"
+            with mock.patch.object(config, "GOOGLE_CALENDAR_TOKEN_PATH", token), \
+                    mock.patch.object(schedule, "authorized", return_value=False):
+                self.assertEqual(schedule.source(), "off")
+                token.write_text("{}")
+                self.assertEqual(schedule.source(), "google")
+
+    def test_refresh_uses_google(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CALENDAR": "google"}), \
+                mock.patch.object(schedule, "fetch_google_events", return_value=[]) as g, \
+                mock.patch.object(schedule, "fetch_events", side_effect=AssertionError("Mac は使わない")):
+            self.assertTrue(schedule.refresh_if_stale(0, Path(d) / "c.json"))
+        g.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
