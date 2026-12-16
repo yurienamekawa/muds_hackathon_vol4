@@ -100,13 +100,33 @@ def sign_in(client, path: Path | None = None) -> str:
     return str(res.user.id)
 
 
+def local_user_id(path: Path | None = None) -> str:
+    """Supabase に送らないときの、このパソコンだけの ID（初回に作って残す。ネットはいらない）。"""
+    import uuid
+
+    path = path or config.LOCAL_USER_ID_PATH
+    try:
+        uid = path.read_text(encoding="utf-8").strip()
+        if uid:
+            return uid
+    except FileNotFoundError:
+        pass
+    uid = f"local-{uuid.uuid4()}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(uid, encoding="utf-8")
+    return uid
+
+
 def resolve_user_id() -> str:
-    """記録に使う自分の ID を決める。.env の USER_ID → 保存してある ID → 初回なら匿名サインインで作る。"""
+    """記録に使う自分の ID を決める。.env の USER_ID → 保存してある ID →
+    送らない設定ならこのパソコンだけの ID → 初回なら匿名サインインで作る。"""
     if config.USER_ID:
         return config.USER_ID
     uid = saved_user_id()
     if uid:
         return uid
+    if not config.SYNC_ENABLED:
+        return local_user_id()
     try:
         return sign_in(create_client())
     except AuthError:

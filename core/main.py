@@ -48,6 +48,15 @@ def run() -> None:
     from core.logger.session import SleepWatcher
     from core.api.server import ApiServer
     from core.sync.supabase_sync import Syncer
+    from core import single_instance
+
+    # 2つ同時に動くと、同じキーが2回記録され、2つ目の API は起動できない（8765 番が使われている）
+    if not single_instance.acquire("core"):
+        pid = single_instance.holder_pid("core")
+        sys.exit(
+            f"記録はもう動いています（番号 {pid or '?'}）。2つ同時には動かせません。\n"
+            f"止めてから起動し直すとき: pkill -f core.main（止まるまで数秒待ってから起動）"
+        )
 
     if not has_input_monitoring_permission(ask=True):
         sys.exit(

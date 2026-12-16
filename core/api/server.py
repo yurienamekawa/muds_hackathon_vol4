@@ -29,8 +29,22 @@ log = logging.getLogger(__name__)
 
 HOST = "127.0.0.1"
 PORT = 8765
-WEB_DIR = Path(__file__).resolve().parents[2] / "panel" / "web"
+WEB_DIR = config.ROOT_DIR / "panel" / "web"     # .app のときは .app の中（#41）
 PIPELINE_INTERVAL_S = 60
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """パネルの画面（/ui）を毎回読み直させる。
+
+    メニューバーのパネル（WKWebView）は、一度読んだ JS・CSS を覚えて使い回すことがあり、
+    ブランチを切り替えたり pull したりしても、パネルだけ古い画面のままになる。
+    ブラウザで見ると新しいのにパネルだと古い、を防ぐ（ファイルは小さく、自分の Mac の中なので毎回読んでも軽い）。
+    """
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
 
 def create_app(db: Database) -> FastAPI:
@@ -99,7 +113,7 @@ def create_app(db: Database) -> FastAPI:
         return RedirectResponse("/ui/")
 
     if WEB_DIR.exists():
-        app.mount("/ui", StaticFiles(directory=WEB_DIR, html=True), name="ui")
+        app.mount("/ui", NoCacheStaticFiles(directory=WEB_DIR, html=True), name="ui")
     return app
 
 
