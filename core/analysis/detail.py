@@ -254,6 +254,18 @@ def _events_for(day, hours: list[int], now_ms: int) -> list[dict]:
         return []
 
 
+def _wmean(values: pd.Series, weights: pd.Series) -> float:
+    return float((values * weights).sum() / weights.sum())
+
+
+def _wquantile(values: pd.Series, weights: pd.Series, q: float) -> float:
+    """重みつきの分位点（重みの累積が q を超えたところの値）。"""
+    order = values.argsort().to_numpy()
+    v, w = values.to_numpy()[order], weights.to_numpy()[order]
+    cum = w.cumsum() / w.sum()
+    return float(v[min((cum >= q).argmax(), len(v) - 1)])
+
+
 def _threshold() -> float:
     """「ここからかなり疲れ」の線：tired の上の区切り（very_tired の始まり）。"""
     return float(dict(config.SCORE_LEVELS)["tired"])
@@ -262,8 +274,9 @@ def _threshold() -> float:
 def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> dict:
     """明日（日本時間）の時間帯ごとの疲れの予測。
 
-    土台は、同じ曜日のデータが DETAIL_FORECAST_WEEKDAY_MIN_DAYS 日以上あれば同じ曜日の平均（basis="weekday"）、
-    足りなければ、曜日を問わず全部の日の平均（basis="all"、「これまでの平均」）。
+    過去8週の全部の日のスコアを使い、明日と同じ曜日の日は重みを DETAIL_FORECAST_WEEKDAY_WEIGHT 倍にした平均。
+    同じ曜日のデータがなくても全部の日の平均になり、データが増えるほど同じ曜日の特徴が強く出る。
+    basis：同じ曜日が DETAIL_FORECAST_WEEKDAY_MIN_DAYS 日以上あれば "weekday"（画面「いつもの○曜日」）、なければ "all"（「これまでの平均」）。
     明日のカレンダーの予定（events）は、予測が出せないときも返す。
 
     {"status": "ready"|"learning", "basis": "weekday"|"all"|None, "date": "2026-12-16", "weekday": 2, "days": 3,
@@ -278,29 +291,21 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
     since = int((tomorrow_start - timedelta(weeks=config.DETAIL_FORECAST_WEEKS)).timestamp() * 1000)
     until = min(int(tomorrow_start.timestamp() * 1000), now_ms + 1)
 
-    all_df = _scores_by_hour(user_id, since, until, db_path)
-    all_df = all_df[all_df["hour"].isin(hours)]
-    same = all_df[all_df["weekday"] == tomorrow.weekday()]
+    df = _scores_by_hour(user_id, since, until, db_path)
+    df = df[df["hour"].isin(hours)].copy()
+    same_weekday = df["weekday"] == tomorrow.weekday()
+    df["w"] = same_weekday.map({True: config.DETAIL_FORECAST_WEEKDAY_WEIGHT, False: 1.0})
 
-    def summarize(df):
-        rows = []
-        for h in hours:
-            s = df.loc[df["hour"] == h, "score"]
-            ok = len(s) >= config.DETAIL_HOUR_MIN_MINUTES
-            rows.append({"hour": h,
-                         "mean": _round(s.mean()) if ok else None,
-                         "low": _round(s.quantile(0.25)) if ok else None,
-                         "high": _round(s.quantile(0.75)) if ok else None})
-        ok = len(df) >= config.DETAIL_FORECAST_MIN_MINUTES and any(r["mean"] is not None for r in rows)
-        return rows, ok
-
-    # 同じ曜日のデータが十分なら「いつもの○曜日」、足りなければ「これまでの平均」
-    basis, df = "all", all_df
-    rows, ready = summarize(all_df)
-    if same["date"].nunique() >= config.DETAIL_FORECAST_WEEKDAY_MIN_DAYS:
-        w_rows, w_ready = summarize(same)
-        if w_ready:
-            basis, df, rows, ready = "weekday", same, w_rows, w_ready
+    rows = []
+    for h in hours:
+        g = df[df["hour"] == h]
+        ok = len(g) >= config.DETAIL_HOUR_MIN_MINUTES
+        rows.append({"hour": h,
+                     "mean": _round(_wmean(g["score"], g["w"])) if ok else None,
+                     "low": _round(_wquantile(g["score"], g["w"], 0.25)) if ok else None,
+                     "high": _round(_wquantile(g["score"], g["w"], 0.75)) if ok else None})
+    ready = len(df) >= config.DETAIL_FORECAST_MIN_MINUTES and any(r["mean"] is not None for r in rows)
+    basis = "weekday" if df.loc[same_weekday, "date"].nunique() >= config.DETAIL_FORECAST_WEEKDAY_MIN_DAYS else "all"
     n_days = int(df["date"].nunique())
     peak = max((r for r in rows if r["mean"] is not None), key=lambda r: r["mean"], default=None)
 
@@ -308,11 +313,7 @@ def forecast(user_id: str, now_ms: int, db_path: Path | str | None = None) -> di
     if ready:
         gaps = _gaps(user_id, since, until, db_path)
         if not gaps.empty:
-            g = gaps[~gaps["ongoing"]]
-            if basis == "weekday":
-                weekday = g["start_ms"].map(lambda ms: datetime.fromtimestamp(ms / 1000, tz).weekday())
-                g = g[weekday == tomorrow.weekday()]
-            rest = _rest_hour(g, df, hours, n_days)
+            rest = _rest_hour(gaps[~gaps["ongoing"]], df, hours, n_days)
 
     return {
         "status": "ready" if ready else "learning",

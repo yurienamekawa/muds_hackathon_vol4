@@ -177,11 +177,11 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   `z` はその平均（#10 と同じ向きをそろえたズレ）。タイプの名前は画面（format.js の FATIGUE_TYPES）
   （delete_rate うっかり／iki_median_ms スローダウン／iki_iqr_ms リズム崩れ／long_pause_count フリーズ／app_switch_count そわそわ／hold_median_ms ずっしり）
 - `peak_hours`：直近14日のスコアの、時間帯（日本時間 9〜20時）ごとの平均。`level` は本人の中での濃さ 0〜3
-- `forecast`：明日の時間帯（9〜21時）ごとの、過去8週のスコアの平均。`low`〜`high` は分ごとのスコアの 25%〜75%。
-  `basis`：`weekday` = 明日と同じ曜日のデータが2日以上あるので同じ曜日の平均（画面は「いつもの○曜日」）／
-  `all` = 同じ曜日が足りないので、曜日を問わず全部の日の平均（画面は「これまでの平均」）／`learning` のときは `null`。
+- `forecast`：明日の時間帯（9〜21時）ごとの、過去8週の全部の日のスコアの平均。**明日と同じ曜日の日は重み3倍**（config の DETAIL_FORECAST_WEEKDAY_WEIGHT）。
+  `low`〜`high` は分ごとのスコアの（重みつき）25%〜75%。
+  `basis`：`weekday` = 同じ曜日のデータが2日以上ある（画面は「いつもの○曜日」）／`all` = まだ少ない（画面は「これまでの平均」）／`learning` のときは `null`。
   `events` は `learning` のときも返す（予測が出せなくても明日の予定は並べる）。
-  `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は（同じ曜日の、または全部の日の）作業の途中で休憩していた時間帯（なければ `null`）。
+  `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は作業の途中で休憩していた時間帯（なければ `null`）。
   `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` は明日のカレンダーの予定（#37）：`{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}`（`end_hour` は含まない。名前は6文字まで）。カレンダーを使っていなければ空
 
 ## 9. 休憩　`GET /breaks?from_ms=...&to_ms=...`

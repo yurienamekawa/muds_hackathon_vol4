@@ -158,20 +158,21 @@ class DetailTest(unittest.TestCase):
         self.assertIsNone(p["peak_hour"])
 
     # --- 明日の予測 -----------------------------------------------------
-    def test_forecast_uses_same_weekday(self):
-        """明日（水曜）の予測は、過去の水曜だけの平均。ほかの曜日は使わない。"""
+    def test_forecast_weights_same_weekday(self):
+        """明日（水曜）の予測は全部の日の平均。ただし水曜の日は重み3倍。"""
         for day in (2, 9):                   # 12/2・12/9 は水曜
             self.scores(jst(2026, 12, day, 10), 60, 30)
             self.scores(jst(2026, 12, day, 17), 60, 70 if day == 9 else 74)
-        self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）は使わない
+        self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）も重み1で使う
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "ready")
         self.assertEqual(f["basis"], "weekday")
         self.assertEqual(f["date"], "2026-12-16")
         self.assertEqual(f["weekday"], 2)
-        self.assertEqual(f["days"], 2)
+        self.assertEqual(f["days"], 3)
         hours = {h["hour"]: h for h in f["hours"]}
-        self.assertEqual(hours[10]["mean"], 30.0)
+        # (95×60分×1 + 30×120分×3) ÷ (60 + 360) = 39.3
+        self.assertEqual(hours[10]["mean"], 39.3)
         self.assertEqual(hours[17]["mean"], 72.0)
         self.assertEqual((hours[17]["low"], hours[17]["high"]), (70.0, 74.0))
         self.assertIsNone(hours[12]["mean"])
@@ -180,14 +181,14 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(f["events"], [])
 
     def test_forecast_falls_back_to_all_days(self):
-        """同じ曜日のデータが足りないうちは、曜日を問わず全部の日の平均（これまでの平均）。"""
+        """同じ曜日のデータが少なくても、全部の日で予測する（画面は「これまでの平均」）。"""
         self.scores(jst(2026, 12, 15, 10), 120, 40)          # 火曜だけ
         self.scores(jst(2026, 12, 9, 10), 60, 20)            # 水曜は1日だけ（2日に足りない）
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "ready")
         self.assertEqual(f["basis"], "all")
         hours = {h["hour"]: h for h in f["hours"]}
-        self.assertAlmostEqual(hours[10]["mean"], 30.0, delta=0.1)   # 40 と 20 の平均
+        self.assertEqual(hours[10]["mean"], 25.0)   # 10時台：(40×60分×1 + 20×60分×3) ÷ (60 + 180)
         self.assertEqual(f["days"], 2)
 
     def test_forecast_learning(self):

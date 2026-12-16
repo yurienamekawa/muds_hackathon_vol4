@@ -162,7 +162,9 @@ DETAIL_HOUR_MIN_MINUTES = 5   # 1時間のうちスコアが出た分がこれ�
 DETAIL_FORECAST_WEEKS = 8     # 明日の予測：同じ曜日を何週さかのぼって見るか
 DETAIL_FORECAST_HOURS = list(range(9, 22))   # 明日の予測のグラフの時間（9時〜21時）
 DETAIL_FORECAST_MIN_MINUTES = 60   # スコアの分がこれより少ないうちは「データをためています」
-DETAIL_FORECAST_WEEKDAY_MIN_DAYS = 2   # 同じ曜日のデータがこの日数あれば「いつもの○曜日」、なければ全部の日の平均（#37）
+# 明日の予測は全部の日を使い、明日と同じ曜日の日だけ重みを大きくする（#37）。3倍は仮の値
+DETAIL_FORECAST_WEEKDAY_WEIGHT = 3.0
+DETAIL_FORECAST_WEEKDAY_MIN_DAYS = 2   # 同じ曜日のデータがこの日数あれば、画面を「いつもの○曜日」にする（なければ「これまでの平均」）
 DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gaps）を「休憩」として出す
 
 # クラスルームの課題（Issue #36）。取り方は .env の CLASSROOM（api / dummy / off。core/classroom を見る）
