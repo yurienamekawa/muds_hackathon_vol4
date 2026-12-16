@@ -77,6 +77,16 @@ export const actions = {
     }
   },
 
+  async openAssignment() {
+    const a = state.suggestion && state.suggestion.assignment;
+    if (!a) return;
+    try {
+      await api.openAssignment(a.id);
+    } catch (e) {
+      set({ error: { code: e.code || "error", message: e.message } });
+    }
+  },
+
   async togglePause() {
     try {
       if (state.status && state.status.recording) await api.pauseRecording();

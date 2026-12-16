@@ -15,6 +15,10 @@ python-dotenv==1.2.4
 pandas==3.1.2
 numpy==2.5.5
 
+# クラスルームの課題（Issue #36）
+google-api-python-client==2.204.1
+google-auth-oauthlib==1.5.0
+
 # API
 fastapi==0.168.0
 uvicorn==0.56.0

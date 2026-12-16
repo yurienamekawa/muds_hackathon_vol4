@@ -68,6 +68,14 @@ button { font: inherit; cursor: pointer; }
 .suggestion-card__detail { margin: 0 0 7px; color: var(--sub); font-size: 11px; line-height: 1.4; }
 .suggestion-card__examples { margin: 0 0 9px; padding-left: 17px; color: var(--sub); font-size: 11px; }
 .suggestion-card__try { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 7px 12px; font-weight: 600; }
+.suggestion-card__copy { flex: 1; }
+.suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.suggestion-card__assignment:hover { border-color: var(--accent); }
+.suggestion-card__assignment.is-urgent { border-left: 4px solid var(--accent); }
+.suggestion-card__assignment-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
+.suggestion-card__assignment-title { font-size: 14px; font-weight: 700; }
+.suggestion-card__assignment-meta { color: var(--sub); font-size: 11px; }
+.suggestion-card__assignment-open { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 600; }
 .suggestion-card__try:disabled { opacity: .6; cursor: default; }
 
 .ruler { gap: 7px; }

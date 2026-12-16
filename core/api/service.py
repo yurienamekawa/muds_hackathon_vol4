@@ -216,8 +216,33 @@ class Service:
         fn = _optional("suggest", "suggest")
         if fn is None:
             return {"suggestion": None, "level": st["level"]}
-        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path) or None
+        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path, assignments=self._assignments()) or None
         return {"suggestion": s, "level": st["level"]}
+
+    @staticmethod
+    def _assignments() -> list[dict] | None:
+        """クラスルームの課題（#36）。取れなくても提案は出す。"""
+        try:
+            from core import classroom
+
+            return classroom.load_assignments(now_ms())
+        except Exception:
+            log.exception("クラスルームの課題を読めませんでした")
+            return None
+
+    def open_assignment(self, body: dict) -> dict:
+        """POST /assignments/open：課題のクラスルームのページをブラウザで開く。"""
+        from core import classroom
+
+        aid = body.get("id")
+        if not isinstance(aid, str) or not aid:
+            raise ApiError(400, "bad_request", "id（課題の番号）を入れてください")
+        try:
+            return {"ok": True, **classroom.open_in_browser(aid, now_ms())}
+        except LookupError as e:
+            raise ApiError(404, "not_found", str(e)) from e
+        except ValueError as e:
+            raise ApiError(400, "bad_request", str(e)) from e
 
     def try_suggestion(self, body: dict) -> dict:
         fn = _optional("suggest", "record_try")
@@ -301,4 +326,10 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
             done["scores"] = update(db.user_id, now, db_path=db.path)
         except Exception:
             log.exception("update_scores でエラー")
+    try:
+        from core import classroom   # 1時間に1回、クラスルームの課題を取りなおす（#36）
+
+        done["classroom"] = classroom.refresh_if_stale(now)
+    except Exception:
+        log.exception("クラスルームの課題の取りなおしでエラー")
     return done

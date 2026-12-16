@@ -8,6 +8,7 @@
   KEYBOARD  builtin（内蔵）か external（外付け）
   DB_PATH   SQLite のファイル。空なら data/fatigue.db
             ダミーデータで画面を作るときは DB_PATH=data/dummy.db、USER_ID=dummy にする
+  CLASSROOM クラスルームの課題の取り方（api / dummy / off）。空なら data/credentials.json があれば api
 """
 
 from __future__ import annotations
@@ -162,3 +163,26 @@ DETAIL_FORECAST_WEEKS = 8     # 明日の予測：同じ曜日を何週さかの
 DETAIL_FORECAST_HOURS = list(range(9, 22))   # 明日の予測のグラフの時間（9時〜21時）
 DETAIL_FORECAST_MIN_MINUTES = 60   # 同じ曜日のスコアの分がこれより少ないうちは「データをためています」
 DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gaps）を「休憩」として出す
+
+# クラスルームの課題（Issue #36）。取り方は .env の CLASSROOM（api / dummy / off。core/classroom を見る）
+# 課題名・授業名は data/classroom_cache.json に置くだけ（SQLite・Supabase には入れない）
+CLASSROOM_CREDENTIALS_PATH: Path = DATA_DIR / "credentials.json"   # Google Cloud で作ったログイン用ファイル
+GOOGLE_TOKEN_PATH: Path = DATA_DIR / "google_token.json"            # ログインしたあとのトークン（自動で作る）
+CLASSROOM_CACHE_PATH: Path = DATA_DIR / "classroom_cache.json"      # 前回取ってきた課題
+ASSIGNMENT_DAYS_AHEAD = 7     # 期限が今からこの日数以内の課題を取る
+ASSIGNMENT_REFRESH_MIN = 60   # 取りなおす間隔（分）
+ASSIGNMENT_RETRY_MIN = 10     # 取れなかったとき、次に試すまでの分数（その間は前回の分を使う）
+ASSIGNMENT_URGENT_HOURS = 24  # 〆切までこれより短ければ「〆切が近い」として言い方を変える
+# 疲れの段階 × 〆切が近いか で、課題の勧め方を変える（{"urgent": 近いとき, "relaxed": 余裕があるとき}）
+ASSIGNMENT_TEXT = {
+    "calm": {"urgent": "〆切が近いです。頭が冴えている今のうちに仕上げましょう",
+             "relaxed": "この課題が残っています。今やりませんか？"},
+    "slightly_tired": {"urgent": "〆切が近いです。落ち着いている今のうちに進めましょう",
+                       "relaxed": "この課題が残っています。今やりませんか？"},
+    "tired": {"urgent": "〆切が近いです。手順が決まっている部分から進めましょう",
+              "relaxed": "この課題が残っています。手を動かす部分から少し進めませんか？"},
+    "very_tired": {"urgent": "〆切が近いです。まずは提出できる形にするところまで進めましょう",
+                   "relaxed": "〆切まで余裕があります。先に15分休んでから取りかかりましょう"},
+    "exhausted": {"urgent": "最低限で出しましょう。疲れでミスが出やすいので、提出前に見直しを",
+                  "relaxed": "〆切まで余裕があります。先に15分休んでから取りかかりましょう"},
+}
