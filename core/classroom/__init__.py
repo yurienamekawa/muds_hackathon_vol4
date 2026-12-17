@@ -1,6 +1,6 @@
 """Googleクラスルームの課題を取ってくる（Issue #36）。
 
-期限が近い課題（今日〜1週間）と、提出済みかどうかを取ってきて、提案（#11）に「今やる課題」を出すのに使う。
+期限がまだ来ていない課題と、提出済みかどうかを取ってきて、提案（#11）に「今やる課題」（〆切が一番早いもの）を出すのに使う。
 
 - 取り方は .env の CLASSROOM で決める
     api    Classroom API（OAuth）。data/credentials.json が要る。最初に1回 `python -m core.classroom login`
@@ -204,8 +204,8 @@ def due_ms(work: dict) -> int | None:
 
 
 def fetch_assignments(service, now: int) -> list[dict]:
-    """自分の授業から、期限が今〜ASSIGNMENT_DAYS_AHEAD 日後の課題と、提出済みかどうかを取ってくる。"""
-    until = now + config.ASSIGNMENT_DAYS_AHEAD * DAY_MS
+    """自分の授業から、期限がまだ来ていない課題（ASSIGNMENT_DAYS_AHEAD があればその日数まで）と、提出済みかどうかを取ってくる。"""
+    until = now + config.ASSIGNMENT_DAYS_AHEAD * DAY_MS if config.ASSIGNMENT_DAYS_AHEAD else None
     courses = _pages(service.courses().list, "courses", studentId="me", courseStates=["ACTIVE"])
     out: list[dict] = []
     for c in courses:
@@ -214,7 +214,7 @@ def fetch_assignments(service, now: int) -> list[dict]:
         near = {}
         for w in works:
             due = due_ms(w)
-            if due is not None and now <= due <= until:
+            if due is not None and now <= due and (until is None or due <= until):
                 near[w["id"]] = (w, due)
         if not near:
             continue
@@ -289,7 +289,7 @@ def _main(argv: list[str]) -> int:
             mark = "提出済み" if a["submitted"] else "未提出"
             print(f"{due}  {mark}  {a['course']} / {a['title']}")
         if not items:
-            print(f"期限が{config.ASSIGNMENT_DAYS_AHEAD}日以内の課題はありません")
+            print("期限がまだ来ていない課題はありません")
         return 0
     print(__doc__)
     return 1

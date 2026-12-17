@@ -41,12 +41,13 @@ def _card(kind: str, **extra: Any) -> dict:
 
 
 def pick_assignment(level: str, assignments: list[dict] | None, now: int) -> dict | None:
-    """まだ出していない、〆切が今〜ASSIGNMENT_DAYS_AHEAD 日後の課題から、一番〆切の近いものを1つ選ぶ。"""
+    """まだ出していない、〆切がまだ来ていない課題から、一番〆切の近いものを1つ選ぶ（ASSIGNMENT_DAYS_AHEAD があればその日数まで）。"""
     texts = config.ASSIGNMENT_TEXT.get(level)
     if not assignments or texts is None:
         return None
-    until = now + config.ASSIGNMENT_DAYS_AHEAD * 24 * 3_600_000
-    left = [a for a in assignments if not a.get("submitted") and now <= a["due_ms"] <= until]
+    until = now + config.ASSIGNMENT_DAYS_AHEAD * 24 * 3_600_000 if config.ASSIGNMENT_DAYS_AHEAD else None
+    left = [a for a in assignments
+            if not a.get("submitted") and now <= a["due_ms"] and (until is None or a["due_ms"] <= until)]
     if not left:
         return None
     a = min(left, key=lambda a: a["due_ms"])
