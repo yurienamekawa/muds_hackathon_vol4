@@ -47,10 +47,10 @@ function renderForecast(canvas, forecast, labels) {
       labels: HOURS,
       datasets: [
         { data: hours.map((h) => h.low), borderColor: "transparent", pointRadius: 0, fill: false, spanGaps: true },
-        { data: hours.map((h) => h.high), borderColor: "transparent", pointRadius: 0, fill: { target: 0, above: "rgba(49, 72, 213, 0.12)" }, spanGaps: true },
-        { data: hours.map((h) => h.mean), borderColor: "#3148d5", borderWidth: 2.5, borderDash: [6, 4], pointRadius: 0, tension: 0.3, fill: false, spanGaps: true },
-        { data: Array(HOURS.length).fill(forecast.threshold), borderColor: "#e8a08c", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false },
-        { data: hours.map((_, index) => index === peakIndex ? forecast.peak.score : null), borderColor: "#c84b27", backgroundColor: "#c84b27", pointRadius: 4, pointHoverRadius: 4, showLine: false },
+        { data: hours.map((h) => h.high), borderColor: "transparent", pointRadius: 0, fill: { target: 0, above: "rgba(36, 88, 68, 0.12)" }, spanGaps: true },
+        { data: hours.map((h) => h.mean), borderColor: "#245844", borderWidth: 2.5, borderDash: [6, 4], pointRadius: 0, tension: 0.3, fill: false, spanGaps: true },
+        { data: Array(HOURS.length).fill(forecast.threshold), borderColor: "#cc8594", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false },
+        { data: hours.map((_, index) => index === peakIndex ? forecast.peak.score : null), borderColor: "#903e56", backgroundColor: "#903e56", pointRadius: 4, pointHoverRadius: 4, showLine: false },
       ],
     },
     options: {
@@ -62,8 +62,8 @@ function renderForecast(canvas, forecast, labels) {
       scales: {
         x: {
           grid: { display: false },
-          border: { color: "#dedee5" },
-          ticks: { color: "#777780", maxRotation: 0, autoSkip: false, callback: (_, index) => index % 3 === 0 ? HOURS[index] : "" },
+          border: { color: "#e2dfcf" },
+          ticks: { color: "#52695c", maxRotation: 0, autoSkip: false, callback: (_, index) => index % 3 === 0 ? HOURS[index] : "" },
         },
         y: { display: false, min: 0, max: 100, grid: { display: false }, border: { display: false } },
       },
@@ -77,7 +77,7 @@ function profileHtml(type) {
   return `
     <section class="detail-profile">
       <div class="detail-profile__avatar" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#eef0ff"/><path d="M13 27c3-7 6-7 10 0s7 7 11 0" fill="none" stroke="#3148d5" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="18" r="2.4" fill="#3148d5"/><circle cx="30" cy="18" r="2.4" fill="#3148d5"/><path d="m35 10 4-3m-2 8 5-1" stroke="#3148d5" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#e6efdf"/><path d="M13 27c3-7 6-7 10 0s7 7 11 0" fill="none" stroke="#245844" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="18" r="2.4" fill="#245844"/><circle cx="30" cy="18" r="2.4" fill="#245844"/><path d="m35 10 4-3m-2 8 5-1" stroke="#245844" stroke-width="2.5" stroke-linecap="round"/></svg>
       </div>
       <div class="detail-profile__copy">
         <p>あなたの疲れ方</p>

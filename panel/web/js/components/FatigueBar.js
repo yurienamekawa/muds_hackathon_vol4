@@ -1,54 +1,43 @@
-// 自己申告のバー（#5）：「疲れ度合い」を 0〜100 で答える（VAS）
-//   ・目盛りなし。両端に 0 と 100 だけ（つまみが今どこを指しているかの数字は出さない）
-//   ・つまみは左端（0）から始める
-//   ・一度つまみを動かすまで「答える」は押せない（うっかり 0 を防ぐ）
-//   ・保存するのは、つまみの位置を 0〜100 の整数にした値
-import { esc } from "./util.js";
+export const QUESTION = "今の疲れ度合い";
 
-export const QUESTION = "疲れ度合い";
-
-// onAnswer(fatigue) は「答える」を押したときに呼ばれる（Promise を返してよい）
 export function renderFatigueBar(el, onAnswer) {
   el.innerHTML = `
-    <p class="fatigue-bar__question">${esc(QUESTION)}</p>
-    <div class="fatigue-bar__row">
-      <span class="fatigue-bar__end">0</span>
-      <input class="fatigue-bar__range" type="range" min="0" max="100" step="1" value="0"
-             aria-label="${esc(QUESTION)}（0〜100）" aria-valuetext="未回答">
-      <span class="fatigue-bar__end">100</span>
-    </div>
-    <button class="fatigue-bar__answer" type="button" disabled>答える</button>
-    <p class="fatigue-bar__hint">つまみを動かすと答えられます</p>
-    <p class="fatigue-bar__done" hidden>ありがとう。記録しました</p>`;
+    <header><h1>${QUESTION}</h1><span class="streak" hidden></span></header>
+    <input type="range" min="0" max="100" step="1" value="0"
+           aria-label="今の疲れ度合い（0〜100）" aria-valuetext="未回答" aria-describedby="hint">
+    <div class="scale"><b>0</b><b>100</b></div>
+    <p id="hint" role="status">つまみを動かして、今の状態を選んでください</p>
+    <button type="button" disabled>記録する</button>`;
 
-  const range = el.querySelector(".fatigue-bar__range");
-  const button = el.querySelector(".fatigue-bar__answer");
-  const hint = el.querySelector(".fatigue-bar__hint");
-  const done = el.querySelector(".fatigue-bar__done");
+  const range = el.querySelector("input");
+  const button = el.querySelector("button");
+  const hint = el.querySelector("#hint");
+  const badge = el.querySelector(".streak");
+  if (!new URLSearchParams(location.search).has("mock")) {
+    fetch("/self-report/streak").then(r => r.ok ? r.json() : null).then(data => {
+      if (data?.days > 0) {
+        badge.textContent = `✨ ${data.days}日連続記録中`;
+        badge.hidden = false;
+      }
+    }).catch(() => {}); // 履歴を取得できなくても回答はできる
+  }
 
-  const touched = () => {
-    el.classList.add("fatigue-bar--touched");
+  // 初期位置をクリックしただけでは有効にしない。動かしてから0に戻すことはできる。
+  range.addEventListener("input", () => {
+    hint.textContent = "";
+    range.setAttribute("aria-valuetext", "選択済み");
     button.disabled = false;
-    hint.hidden = true;
-    range.setAttribute("aria-valuetext", "回答中"); // 読み上げでも数字は出さない
-  };
-  // つまみに触った・動かした・キーで動かした、のどれかで答えられるようにする（0 のままでも答えられる）
-  range.addEventListener("input", touched);
-  range.addEventListener("pointerdown", touched);
-  range.addEventListener("keydown", touched);
-
+  });
   button.addEventListener("click", async () => {
-    button.disabled = true;
-    range.disabled = true;
+    button.disabled = range.disabled = true;
+    hint.textContent = "記録しています…";
     try {
-      await onAnswer(Math.round(Number(range.value)));
-      done.hidden = false;
-      button.hidden = true;
-    } catch (e) {
-      done.hidden = false;
-      done.textContent = "保存できませんでした：" + e.message;
-      button.disabled = false;
-      range.disabled = false;
+      await onAnswer(range.valueAsNumber);
+      hint.textContent = "ありがとう。記録しました";
+      button.hidden = badge.hidden = true;
+    } catch {
+      hint.textContent = "保存できませんでした。もう一度お試しください";
+      button.disabled = range.disabled = false;
     }
   });
 }

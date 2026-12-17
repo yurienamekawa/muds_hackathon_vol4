@@ -47,6 +47,8 @@ export async function getStatus() {
     reason: s.reason,
     topMetric: s.top_metric,
     pending: s.pending,
+    // 判定保留のときに代わりに出している段階："last"（前回の段階）／"start"（起動した直後の元気）／null
+    held: s.held || null,
     baselineReady: s.baseline_ready,
     updatedMs: s.updated_ms,
     recording: s.recording,
