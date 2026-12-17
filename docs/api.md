@@ -108,6 +108,10 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
       "id": "123:456", "title": "レポート第3回", "course": "統計学Ⅱ", "due_ms": 1765626000000,
       "hours_left": 5.0, "urgent": true, "link": "https://classroom.google.com/c/.../a/.../details",
       "message": "〆切が近いです。まずは提出できる形にするところまで進めましょう"
+    },
+    "next_event": {
+      "id": "ABC123", "title": "ゼミ", "start_ms": 1765610400000, "minutes_left": 40, "urgent": false,
+      "message": "次の予定まであと40分。それまでに終わる大きさの作業にしましょう"
     }
   }
 }
@@ -120,6 +124,10 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   - `hours_left`：〆切までの残り時間（時間、小数1桁）。`urgent`：24時間を切っているか
   - `message`：疲れの段階 × `urgent` で変わる勧め方（core/config.py の ASSIGNMENT_TEXT）
   - 課題は毎回選びなおす（提出すると、次に取りなおしたとき＝最大1時間後に消える）。提案の10分の保持とは別
+- `next_event`：もうすぐ始まるカレンダーの予定（#37、docs/calendar.md）。60分以内に始まる予定のうち一番近いもの。なければ `null`
+  - `minutes_left`：始まるまでの分。`urgent`：15分を切っているか
+  - `message`：「区切りのいいところで準備を」「それまでに終わる大きさの作業を」「それまで少し休みましょう（休むのとき）」
+  - 予定の名前（`title`）はパソコンの中だけで使う（Supabase には送らない）
 
 ### 課題を開く　`POST /assignments/open`
 送るもの：`{ "id": "123:456" }`　返すもの：`{ "ok": true, "id": "123:456" }`
@@ -163,7 +171,7 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
                     "z": { "delete_rate": 1.8, "iki_median_ms": 0.4 } },
   "peak_hours": { "status": "ready", "peak_hour": 15, "minutes": 840, "minutes_needed": 60,
                   "hours": [ { "hour": 9, "mean": 31.2, "minutes": 70, "level": 0 } ] },
-  "forecast": { "status": "ready", "date": "2026-12-16", "weekday": 2, "days": 3, "minutes": 900, "minutes_needed": 60,
+  "forecast": { "status": "ready", "basis": "weekday", "date": "2026-12-16", "weekday": 2, "days": 3, "minutes": 900, "minutes_needed": 60,
                 "threshold": 60.0, "hours": [ { "hour": 9, "mean": 22.0, "low": 17.0, "high": 29.0 } ],
                 "peak": { "hour": 17, "score": 72.0 }, "rest_hour": 15, "events": [] }
 }
@@ -173,9 +181,12 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
   `z` はその平均（#10 と同じ向きをそろえたズレ）。タイプの名前は画面（format.js の FATIGUE_TYPES）
   （delete_rate うっかり／iki_median_ms スローダウン／iki_iqr_ms リズム崩れ／long_pause_count フリーズ／app_switch_count そわそわ／hold_median_ms ずっしり）
 - `peak_hours`：直近14日のスコアの、時間帯（日本時間 9〜20時）ごとの平均。`level` は本人の中での濃さ 0〜3
-- `forecast`：明日と同じ曜日の、過去8週のスコアの時間帯（9〜21時）ごとの平均。`low`〜`high` は分ごとのスコアの 25%〜75%。
-  `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は同じ曜日に作業の途中で休憩していた時間帯（なければ `null`）。
-  `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` はカレンダーの予定（#37 でつなぐまで空）
+- `forecast`：明日の時間帯（9〜21時）ごとの、過去8週の全部の日のスコアの平均。**明日と同じ曜日の日は重み3倍**（config の DETAIL_FORECAST_WEEKDAY_WEIGHT）。
+  `low`〜`high` は分ごとのスコアの（重みつき）25%〜75%。
+  `basis`：`weekday` = 同じ曜日のデータが2日以上ある（画面は「いつもの○曜日」）／`all` = まだ少ない（画面は「これまでの平均」）／`learning` のときは `null`。
+  `events` は `learning` のときも返す（予測が出せなくても明日の予定は並べる）。
+  `weekday` は 0 = 月曜 … 6 = 日曜。`rest_hour` は**おすすめの休憩**：ピークが40（疲れ）以上なら、ピークの1〜3時間前のうち予定の入っていない一番近い時間（なければ `null`。画面は「ここで休憩」）。
+  `threshold` は「ここからかなり疲れ」（very_tired の始まり）。`events` は明日のカレンダーの予定（#37）：`{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}`（`end_hour` は含まない。名前は6文字まで）。カレンダーを使っていなければ空
 
 ## 9. 休憩　`GET /breaks?from_ms=...&to_ms=...`
 記録が止まっていた時間（gaps）のうち5分以上のもの。今日のグラフの「休憩」の線に使う。省略すると直近24時間。
@@ -199,6 +210,7 @@ API は計算の中身を持たず、次の関数を呼ぶだけ。まだない�
 | `suggest.suggest(level, user_id, db_path) -> {"id", "kind", "title", "detail", "examples", ...}` | #11 | `/suggestion` |
 | `suggest.record_try(user_id, body, db_path)` | #11 | `/suggestion/try` |
 | `classroom.load_assignments(now)` ／ `classroom.open_in_browser(id, now)` | #36 | `/suggestion` の `assignment`、`/assignments/open` |
+| `schedule.load_events(now)` ／ `schedule.events_for_day(events, day, hours)` | #37 | `/suggestion` の `next_event`、`/detail` の `forecast.events` |
 | `detail.detail(user_id, now_ms, db_path)` ／ `detail.breaks(user_id, from_ms, to_ms, db_path)` | #17 | `/detail`、`/breaks` |
 
 ## 未決のこと

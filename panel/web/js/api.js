@@ -90,10 +90,10 @@ export async function getDetail() {
       hours: p.hours.map((h) => ({ hour: h.hour, mean: h.mean, level: h.level })),
     },
     forecast: {
-      status: f.status, weekday: f.weekday, days: f.days, minutes: f.minutes, minutesNeeded: f.minutes_needed,
+      status: f.status, basis: f.basis, weekday: f.weekday, days: f.days, minutes: f.minutes, minutesNeeded: f.minutes_needed,
       threshold: f.threshold, peak: f.peak, restHour: f.rest_hour,
       hours: f.hours.map((h) => ({ hour: h.hour, mean: h.mean, low: h.low, high: h.high })),
-      // 予定（#37 でカレンダーとつなぐまでは空）：[{ label, kind, startHour, endHour }]
+      // 明日のカレンダーの予定（#37）：[{ label, kind, startHour, endHour }]
       events: (f.events || []).map((e) => ({ label: e.label, kind: e.kind, startHour: e.start_hour, endHour: e.end_hour })),
     },
   };
@@ -112,11 +112,15 @@ export async function getSuggestion() {
   if (!s) return s;
   // クラスルームの課題（#36）。ないときは null
   const a = s.assignment;
+  const e = s.next_event; // もうすぐ始まるカレンダーの予定（#37）。ないときは null
   return {
     ...s,
     assignment: a ? {
       id: a.id, title: a.title, course: a.course, dueMs: a.due_ms, hoursLeft: a.hours_left,
       urgent: a.urgent, message: a.message,
+    } : null,
+    nextEvent: e ? {
+      id: e.id, title: e.title, startMs: e.start_ms, minutesLeft: e.minutes_left, urgent: e.urgent, message: e.message,
     } : null,
   };
 }
@@ -237,7 +241,7 @@ function mock(method, path, body) {
         hours: peaks.map((level, i) => ({ hour: 9 + i, mean: null, minutes: 0, level: ready ? level : 0 })),
       },
       forecast: {
-        status: ready ? "ready" : "learning", date: "", weekday: tomorrow, days: ready ? 3 : 0,
+        status: ready ? "ready" : "learning", basis: ready ? "weekday" : null, date: "", weekday: tomorrow, days: ready ? 3 : 0,
         minutes: ready ? 900 : 0, minutes_needed: 60, threshold: 60,
         hours: forecast.map((v, i) => ({ hour: 9 + i, mean: ready ? v : null, low: ready ? v - 5 : null, high: ready ? v + 7 : null })),
         peak: ready ? { hour: 17, score: 72 } : null,
@@ -261,6 +265,10 @@ function mock(method, path, body) {
           id: "d1", title: "レポート第3回（回帰分析）", course: "統計学Ⅱ", due_ms: now + 5 * 60 * MIN,
           hours_left: 5, urgent: true, link: "https://classroom.google.com/",
           message: "〆切が近いです。まずは提出できる形にするところまで進めましょう",
+        },
+        next_event: {
+          id: "e1", title: "ゼミ", start_ms: now + 40 * MIN, minutes_left: 40, urgent: false,
+          message: "次の予定まであと40分。それまでに終わる大きさの作業にしましょう",
         },
       } : null,
     });

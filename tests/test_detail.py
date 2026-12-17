@@ -6,6 +6,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -157,19 +158,21 @@ class DetailTest(unittest.TestCase):
         self.assertIsNone(p["peak_hour"])
 
     # --- 明日の予測 -----------------------------------------------------
-    def test_forecast_uses_same_weekday(self):
-        """明日（水曜）の予測は、過去の水曜だけの平均。ほかの曜日は使わない。"""
+    def test_forecast_weights_same_weekday(self):
+        """明日（水曜）の予測は全部の日の平均。ただし水曜の日は重み3倍。"""
         for day in (2, 9):                   # 12/2・12/9 は水曜
             self.scores(jst(2026, 12, day, 10), 60, 30)
             self.scores(jst(2026, 12, day, 17), 60, 70 if day == 9 else 74)
-        self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）は使わない
+        self.scores(jst(2026, 12, 15, 10), 60, 95)   # 火曜（今日）も重み1で使う
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "ready")
+        self.assertEqual(f["basis"], "weekday")
         self.assertEqual(f["date"], "2026-12-16")
         self.assertEqual(f["weekday"], 2)
-        self.assertEqual(f["days"], 2)
+        self.assertEqual(f["days"], 3)
         hours = {h["hour"]: h for h in f["hours"]}
-        self.assertEqual(hours[10]["mean"], 30.0)
+        # (95×60分×1 + 30×120分×3) ÷ (60 + 360) = 39.3
+        self.assertEqual(hours[10]["mean"], 39.3)
         self.assertEqual(hours[17]["mean"], 72.0)
         self.assertEqual((hours[17]["low"], hours[17]["high"]), (70.0, 74.0))
         self.assertIsNone(hours[12]["mean"])
@@ -177,23 +180,57 @@ class DetailTest(unittest.TestCase):
         self.assertEqual(f["threshold"], 60.0)
         self.assertEqual(f["events"], [])
 
+    def test_forecast_falls_back_to_all_days(self):
+        """同じ曜日のデータが少なくても、全部の日で予測する（画面は「これまでの平均」）。"""
+        self.scores(jst(2026, 12, 15, 10), 120, 40)          # 火曜だけ
+        self.scores(jst(2026, 12, 9, 10), 60, 20)            # 水曜は1日だけ（2日に足りない）
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "ready")
+        self.assertEqual(f["basis"], "all")
+        hours = {h["hour"]: h for h in f["hours"]}
+        self.assertEqual(hours[10]["mean"], 25.0)   # 10時台：(40×60分×1 + 20×60分×3) ÷ (60 + 180)
+        self.assertEqual(f["days"], 2)
+
     def test_forecast_learning(self):
-        """同じ曜日のデータがないうちは「データをためています」（learning）。"""
-        self.scores(jst(2026, 12, 15, 10), 120, 40)
+        """スコアがほとんどないうちは「データをためています」（learning）。"""
+        self.scores(jst(2026, 12, 15, 10), 30, 40)
         f = detail.forecast("test", NOW, db_path=self.path)
         self.assertEqual(f["status"], "learning")
+        self.assertIsNone(f["basis"])
         self.assertIsNone(f["peak"])
 
-    def test_forecast_rest_hour(self):
-        """作業の途中で記録が止まっていた時間帯が rest_hour。朝・夜の止まりは数えない。"""
-        day = (2026, 12, 9)
-        self.scores(jst(*day, 9), 180, 30)       # 9〜12時
-        self.scores(jst(*day, 13), 300, 50)      # 13〜18時
-        self.gap(jst(*day, 12), jst(*day, 13), "sleep")             # 昼休み
-        self.gap(jst(*day, 0), jst(*day, 9), "app_off")             # 朝（作業の前）
-        self.gap(jst(*day, 18), jst(*day, 23, 59), "app_off")       # 夜（作業のあと）
+    def test_forecast_events_even_when_learning(self):
+        """予測が出せなくても、明日の予定は返す。"""
+        ev = [{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}]
+        with mock.patch.object(detail, "_events_for", return_value=ev):
+            f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "learning")
+        self.assertEqual(f["events"], ev)
+
+    def test_forecast_suggested_rest(self):
+        """おすすめの休憩：ピークの前で、予定の入っていない一番近い時間。"""
+        for day in (2, 9):
+            self.scores(jst(2026, 12, day, 10), 60, 20)
+            self.scores(jst(2026, 12, day, 16), 60, 70)          # 16時がピーク
         f = detail.forecast("test", NOW, db_path=self.path)
-        self.assertEqual(f["rest_hour"], 12)
+        self.assertEqual(f["peak"]["hour"], 16)
+        self.assertEqual(f["rest_hour"], 15)                      # 予定がなければ1時間前
+        busy = [{"label": "ゼミ", "kind": "event", "start_hour": 14, "end_hour": 16}]
+        with mock.patch.object(detail, "_events_for", return_value=busy):
+            f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["rest_hour"], 13)                      # 14・15時は予定があるので13時
+
+    def test_forecast_no_rest_when_not_tired(self):
+        """ピークが「疲れ」に届かないときは、休憩をすすめない。"""
+        for day in (2, 9):
+            self.scores(jst(2026, 12, day, 10), 120, 25)
+        f = detail.forecast("test", NOW, db_path=self.path)
+        self.assertEqual(f["status"], "ready")
+        self.assertIsNone(f["rest_hour"])
+
+    def test_suggest_rest_hour_all_busy(self):
+        busy = [{"label": "x", "kind": "event", "start_hour": 9, "end_hour": 18}]
+        self.assertIsNone(detail._suggest_rest_hour({"hour": 17, "mean": 70.0}, busy, list(range(9, 22))))
 
     # --- 今日の休憩 -----------------------------------------------------
     def test_breaks(self):

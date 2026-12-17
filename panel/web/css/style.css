@@ -75,6 +75,10 @@ button { font: inherit; cursor: pointer; }
 .suggestion-card__assignment-title { font-size: 14px; font-weight: 700; }
 .suggestion-card__assignment-meta { color: var(--sub); font-size: 11px; }
 .suggestion-card__assignment-open { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 600; }
+.suggestion-card__event { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--card); }
+.suggestion-card__event.is-urgent { border-left: 4px solid var(--accent); }
+.suggestion-card__event-title { font-size: 13px; font-weight: 700; }
+.suggestion-card__event-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
 .suggestion-card__try:disabled { opacity: .6; cursor: default; }
 
 .ruler { gap: 7px; }
@@ -103,7 +107,7 @@ button { font: inherit; cursor: pointer; }
 .detail-forecast__plot canvas { display: block; width: 100% !important; height: 100% !important; }
 .detail-forecast__threshold, .detail-forecast__rest, .detail-forecast__score { position: absolute; z-index: 1; pointer-events: none; }
 .detail-forecast__threshold { left: 6px; top: 42%; color: #903e56; font-size: 9px; font-weight: 600; }
-.detail-forecast__rest { left: 51%; top: 1px; color: #245844; font-size: 9px; font-weight: 700; }
+.detail-forecast__rest { left: 51%; top: 1px; transform: translateX(-50%); white-space: nowrap; color: #245844; font-size: 9px; font-weight: 700; }
 .detail-forecast__score { left: 68%; top: 22%; color: #903e56; font-size: 11px; font-weight: 700; }
 .detail-forecast__events { position: absolute; z-index: 1; left: 12%; right: 6%; bottom: 22px; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); pointer-events: none; }
 .detail-forecast__events span { padding: 3px 4px; border-radius: 10px; background: #f5efdf; color: #52695c; text-align: center; font-size: 9px; white-space: nowrap; }

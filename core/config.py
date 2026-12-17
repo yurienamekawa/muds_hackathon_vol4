@@ -202,8 +202,15 @@ DETAIL_PEAK_MIN_MINUTES = 60  # スコアが出た分がこれより少ないう
 DETAIL_HOUR_MIN_MINUTES = 5   # 1時間のうちスコアが出た分がこれより少ない時間帯は「データなし」
 DETAIL_FORECAST_WEEKS = 8     # 明日の予測：同じ曜日を何週さかのぼって見るか
 DETAIL_FORECAST_HOURS = list(range(9, 22))   # 明日の予測のグラフの時間（9時〜21時）
-DETAIL_FORECAST_MIN_MINUTES = 60   # 同じ曜日のスコアの分がこれより少ないうちは「データをためています」
+DETAIL_FORECAST_MIN_MINUTES = 60   # スコアの分がこれより少ないうちは「データをためています」
+# 明日の予測は全部の日を使い、明日と同じ曜日の日だけ重みを大きくする（#37）。3倍は仮の値
+DETAIL_FORECAST_WEEKDAY_WEIGHT = 3.0
+DETAIL_FORECAST_WEEKDAY_MIN_DAYS = 2   # 同じ曜日のデータがこの日数あれば、画面を「いつもの○曜日」にする（なければ「これまでの平均」）
 DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gaps）を「休憩」として出す
+# 明日の予測の「ここで休憩」（おすすめの休憩）：ピークがこのスコア以上（「疲れ」の始まり）なら、
+# ピークの1〜3時間前のうち、予定の入っていない一番ピークに近い時間をすすめる（#37）
+DETAIL_REST_SUGGEST_MIN_SCORE = 40
+DETAIL_REST_SUGGEST_BEFORE_H = 3
 
 # クラスルームの課題（Issue #36）。取り方は .env の CLASSROOM（api / dummy / off。core/classroom を見る）
 # 課題名・授業名は data/classroom_cache.json に置くだけ（SQLite・Supabase には入れない）
@@ -237,3 +244,18 @@ ASSIGNMENT_TEXT = {
     "exhausted": {"urgent": "最低限で出しましょう。疲れでミスが出やすいので、提出前に見直しを",
                   "relaxed": "〆切まで余裕があります。先に15分休んでから取りかかりましょう"},
 }
+
+# カレンダーの予定（Issue #37）。Mac の「カレンダー」アプリから読む（Google カレンダーも、Mac に追加してあれば読める）
+# 取り方は .env の CALENDAR（mac / dummy / off。core/schedule を見る）。予定の名前は data/calendar_cache.json に置くだけ（SQLite・Supabase には入れない）
+CALENDAR_CACHE_PATH: Path = DATA_DIR / "calendar_cache.json"   # 前回取ってきた予定
+# Google カレンダーから読むときのログイン（クラスルームと同じ data/credentials.json を使う。トークンは別のファイル）
+GOOGLE_CALENDAR_TOKEN_PATH: Path = DATA_DIR / "google_calendar_token.json"
+CALENDAR_REFRESH_MIN = 10     # 取りなおす間隔（分）。Mac の中から読むだけなので軽い
+CALENDAR_SOON_MIN = 60        # 次の予定がこの分数以内なら、提案に「次の予定まであと○分」を出す
+CALENDAR_URGENT_MIN = 15      # 次の予定までこれより短ければ「準備を」の言い方にする
+# 予定の名前にこの文字が入っていたら外す（休講・お休み・中止 など）
+CALENDAR_EXCLUDE_WORDS = ["休", "中止", "キャンセル", "延期"]
+# ただし、こちらも入っていたら外さない（休日出勤・休日バイト など、休みではなく予定がある）
+CALENDAR_KEEP_WORDS = ["出勤", "バイト", "仕事", "シフト"]
+# このカレンダーの予定は使わない（名前に入っていたら）。.env の CALENDAR_NAMES で使うカレンダーを指定したときは、そちらが優先
+CALENDAR_SKIP_CALENDARS = ["祝日", "Holiday", "holiday", "誕生日", "Birthday", "birthday"]

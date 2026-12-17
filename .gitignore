@@ -24,3 +24,4 @@ dist/
 # Google のログイン情報（Issue #36。data/ に置くが、念のため）
 credentials.json
 google_token.json
+google_calendar_token.json

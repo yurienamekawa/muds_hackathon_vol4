@@ -20,6 +20,16 @@ function assignmentHtml(a) {
     </button>`;
 }
 
+// もうすぐ始まるカレンダーの予定（#37）
+function nextEventHtml(e) {
+  if (!e) return "";
+  return `
+    <p class="suggestion-card__event${e.urgent ? " is-urgent" : ""}">
+      <span class="suggestion-card__event-title">${esc(e.title)}</span>
+      <span class="suggestion-card__event-message">${esc(e.message)}</span>
+    </p>`;
+}
+
 // props: { suggestion }, onTry: 提案の実行を記録する関数, onOpenAssignment: 課題を開く関数
 export function renderSuggestionCard(el, { suggestion }, onTry, onOpenAssignment) {
   el.hidden = !suggestion;
@@ -31,6 +41,7 @@ export function renderSuggestionCard(el, { suggestion }, onTry, onOpenAssignment
     <div class="suggestion-card__copy">
       <p class="suggestion-card__label">今やるなら</p>
       <p class="suggestion-card__title">${esc(kinds[suggestion.kind] || suggestion.title)}</p>
+      ${nextEventHtml(suggestion.nextEvent)}
       ${assignmentHtml(suggestion.assignment)}
       <button class="suggestion-card__more" type="button" aria-expanded="${Boolean(suggestion.tried)}">（提案する内容を詳しく）</button>
       <div class="suggestion-card__expanded" ${suggestion.tried ? "" : "hidden"}>
