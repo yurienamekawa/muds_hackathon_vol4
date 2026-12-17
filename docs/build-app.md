@@ -12,10 +12,25 @@ bash scripts/build_app.sh
    - Secret キー（`sb_secret_…`、role が `service_role` の JWT）なら止まる
    - USER_ID・メール・パスワードは入れない（入れた人はそれぞれ匿名サインインか、このパソコンだけの ID になる）
 2. PyInstaller（`packaging/fatigue-log.spec`）で `dist/fatigue-log.app` を作る
+   - `data/credentials.json`（Google のログイン用ファイル、#36）があれば、`.app` の中（`Contents/Resources`）に入れる。下の「Google のログイン用ファイル」を見る
 3. 中に Secret キーやパスワードらしきものがないか確かめる
 4. 配る用の `dist/fatigue-log-mac.zip` を作る
 
 `build/` と `dist/` は GitHub に上げない（.gitignore 済み）。
+
+## Google のログイン用ファイル（クラスルーム・Google カレンダー）
+入れた人が自分で `credentials.json` を用意しなくても、クラスルームの課題（とカレンダー #37）が使えるようにする。
+
+- 作る人の Mac の `data/credentials.json` を、**作るときだけ** `.app` に入れる。GitHub には上げない（.gitignore 済み）
+- 入れてよいのは「デスクトップ アプリ」の OAuth クライアント（JSON の中が `"installed"`）だけ。Web アプリ用なら止まる
+  - デスクトップ アプリのクライアントは、アプリの中に入れて配る前提で作られている（Google もそう説明している）。
+    これだけでは誰かのアカウントには入れない。ログインはそれぞれが自分のアカウントでする
+- 使う人は、メニューバーのメニュー →「Google にログイン（クラスルーム）」→ ブラウザで自分の大学のアカウントで許可する。
+  トークンは `~/Library/Application Support/fatigue-log/google_token.json` に入る（.app の中ではない）
+- 読む順：`~/Library/Application Support/fatigue-log/credentials.json`（自分で置いたもの）→ `.app` の中のもの
+- Google Cloud の「OAuth 同意画面」が**テスト中**のあいだは、使う人を「テストユーザー」に足しておく（足していないと `access_denied`）。
+  テスト中は7日ほどでログインが切れるので、そのときはメニューから「Google にログインし直す」
+- `data/credentials.json` がなければ、クラスルームなしの `.app` ができる（ほかの機能はそのまま）
 
 ## 自分の Mac で試す
 1. ターミナルで動かしている記録を止める（`pkill -f core.main; pkill -f menubar.app`）

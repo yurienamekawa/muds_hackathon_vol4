@@ -8,7 +8,7 @@
   KEYBOARD  builtin（内蔵）か external（外付け）
   DB_PATH   SQLite のファイル。空なら data/fatigue.db
             ダミーデータで画面を作るときは DB_PATH=data/dummy.db、USER_ID=dummy にする
-  CLASSROOM クラスルームの課題の取り方（api / dummy / off）。空なら data/credentials.json があれば api
+  CLASSROOM クラスルームの課題の取り方（api / dummy / off）。空なら data/credentials.json（.app なら中に入れたものも）があれば api
 """
 
 from __future__ import annotations
@@ -204,7 +204,15 @@ DETAIL_BREAK_MIN = 5          # これ以上の長さの記録の止まり（gap
 
 # クラスルームの課題（Issue #36）。取り方は .env の CLASSROOM（api / dummy / off。core/classroom を見る）
 # 課題名・授業名は data/classroom_cache.json に置くだけ（SQLite・Supabase には入れない）
-CLASSROOM_CREDENTIALS_PATH: Path = DATA_DIR / "credentials.json"   # Google Cloud で作ったログイン用ファイル
+# Google Cloud で作ったログイン用ファイル（デスクトップ アプリの OAuth クライアント）。カレンダー（#37）も同じものを使う
+# 自分で data/ に置いたものが優先。なければ .app を作るときに中に入れたもの（scripts/build_app.sh、docs/build-app.md）
+GOOGLE_CREDENTIALS_USER_PATH: Path = DATA_DIR / "credentials.json"
+GOOGLE_CREDENTIALS_BUNDLED_PATH: Path = ROOT_DIR / "credentials.json"   # .app の中（Contents/Resources）。ふだんの実行では使わない
+CLASSROOM_CREDENTIALS_PATH: Path = (
+    GOOGLE_CREDENTIALS_BUNDLED_PATH
+    if FROZEN and not GOOGLE_CREDENTIALS_USER_PATH.exists() and GOOGLE_CREDENTIALS_BUNDLED_PATH.exists()
+    else GOOGLE_CREDENTIALS_USER_PATH
+)
 GOOGLE_TOKEN_PATH: Path = DATA_DIR / "google_token.json"            # ログインしたあとのトークン（自動で作る）
 CLASSROOM_CACHE_PATH: Path = DATA_DIR / "classroom_cache.json"      # 前回取ってきた課題
 ASSIGNMENT_DAYS_AHEAD = 7     # 期限が今からこの日数以内の課題を取る
