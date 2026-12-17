@@ -27,7 +27,7 @@ from pathlib import Path
 
 import rumps
 
-from core import config
+from core import classroom, config
 from core.storage.db import now_ms
 from menubar.view import LEVEL_LABELS, render
 
@@ -185,6 +185,12 @@ class MenubarApp(rumps.App):
             self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
             self.login_menu_item.state = int(bool(login_item[0]()))
             extra = [self.login_menu_item]
+        # Google のログイン（クラスルーム #36）。.app ではターミナルから login できないので、メニューから行う
+        self.google_item = None
+        self._google_busy = False
+        if app_mode and classroom.can_login():
+            self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
+            extra.append(self.google_item)
         self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, *extra, None,
                      rumps.MenuItem("終了（記録も止める）" if app_mode else "終了", callback=self.quit)]
         self.recording = True
@@ -311,6 +317,8 @@ class MenubarApp(rumps.App):
         for item, cb in ((self.open_item, self.open_panel), (self.report_item, self.self_report),
                          (self.pause_item, self.toggle_pause)):
             item.set_callback(None if offline else cb)
+        if self.google_item is not None and not self._google_busy:
+            self.google_item.title = self._google_title()
 
     def open_panel(self, _sender) -> None:
         self.toggle_panel()
@@ -343,6 +351,29 @@ class MenubarApp(rumps.App):
         on = not bool(sender.state)
         if self._login_item[1](on):
             sender.state = int(on)
+
+    @staticmethod
+    def _google_title() -> str:
+        return "Google にログインし直す" if classroom.logged_in() else "Google にログイン（クラスルーム）"
+
+    def google_login(self, sender) -> None:
+        if self._google_busy:
+            return
+
+        def run():
+            try:
+                classroom.login()
+            except Exception as e:
+                log.exception("Google にログインできませんでした")
+                notify("Google にログインできませんでした", str(e)[:120])
+            else:
+                notify("Google にログインしました", "10分ほどで、クラスルームの課題が提案に出るようになります")
+            finally:
+                self._google_busy = False   # メニューの文字は refresh（1分ごと）で戻す
+
+        self._google_busy = True
+        sender.title = "Google にログイン中…（ブラウザを見てください）"
+        threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
 
     def quit(self, _sender) -> None:
         if self.popover is not None:

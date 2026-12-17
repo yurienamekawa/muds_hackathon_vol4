@@ -2,6 +2,7 @@
 # fatigue-log.app を作る（Issue #41）。Mac で、リポジトリのいちばん上のフォルダから:
 #   source .venv/bin/activate
 #   bash scripts/build_app.sh
+# data/credentials.json があれば、.app の中に入れる（GitHub には上げない。docs/build-app.md）
 # できるもの：dist/fatigue-log.app（自分で試す）、dist/fatigue-log-mac.zip（GitHub の Releases に置いて配る）
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,6 +16,17 @@ python -c "import PyInstaller" 2>/dev/null || pip install -r requirements-build.
 
 # 1. 中に入れる設定（URL と公開キーだけ。Secret キーなら止まる）
 python packaging/make_app_env.py
+
+# 1.5 Google のログイン用ファイル（あれば .app に入れる）。中に入れてよいのは「デスクトップ アプリ」のものだけ
+if [[ -f data/credentials.json ]]; then
+  if ! python -c 'import json,sys; sys.exit(0 if "installed" in json.load(open("data/credentials.json")) else 1)'; then
+    echo "止めました：data/credentials.json が「デスクトップ アプリ」のものではありません（docs/classroom.md の手順5）" >&2
+    exit 1
+  fi
+  echo "data/credentials.json を .app に入れます（クラスルーム・Google カレンダー用）"
+else
+  echo "data/credentials.json がないので、クラスルーム・Google カレンダーなしで作ります"
+fi
 
 # 2. .app を作る
 rm -rf build/fatigue-log dist/fatigue-log dist/fatigue-log.app dist/fatigue-log-mac.zip

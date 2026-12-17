@@ -108,7 +108,7 @@ def refresh_if_stale(now: int, path: Path | None = None) -> bool | None:
     try:
         creds = _credentials(interactive=False)
         if creds is None:
-            log.info("クラスルーム：まだログインしていません（python -m core.classroom login）")
+            log.info("クラスルーム：まだログインしていません（python -m core.classroom login。.app ならメニューの「Google にログイン」）")
             return False
         assignments = fetch_assignments(_service(creds), now)
     except Exception as e:   # ネットがない、ログインが切れた など。前回の分を使う
@@ -135,18 +135,42 @@ def _credentials(interactive: bool):
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     elif interactive:
-        from google_auth_oauthlib.flow import InstalledAppFlow
-
-        if not config.CLASSROOM_CREDENTIALS_PATH.exists():
-            raise FileNotFoundError(f"{config.CLASSROOM_CREDENTIALS_PATH} がありません（docs/classroom.md を見て作る）")
-        flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), SCOPES)
-        creds = flow.run_local_server(port=0)
+        creds = _browser_login()
     else:
         return None
+    _save_token(creds)
+    return creds
+
+
+def _browser_login():
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    if not config.CLASSROOM_CREDENTIALS_PATH.exists():
+        raise FileNotFoundError(f"{config.CLASSROOM_CREDENTIALS_PATH} がありません（docs/classroom.md を見て作る）")
+    flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), SCOPES)
+    return flow.run_local_server(port=0)
+
+
+def _save_token(creds) -> None:
+    token_path = config.GOOGLE_TOKEN_PATH
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(creds.to_json(), encoding="utf-8")
     os.chmod(token_path, 0o600)
-    return creds
+
+
+def can_login() -> bool:
+    """ログイン用ファイル（data/credentials.json か、.app の中に入れたもの）があるか。"""
+    return config.CLASSROOM_CREDENTIALS_PATH.exists()
+
+
+def logged_in() -> bool:
+    return config.GOOGLE_TOKEN_PATH.exists()
+
+
+def login() -> None:
+    """ブラウザで Google にログインして、トークンを保存する（.app のメニュー「Google にログイン」から）。
+    前のトークンがあってもログインし直す。失敗したら前のトークンはそのまま残る。"""
+    _save_token(_browser_login())
 
 
 def _service(creds):

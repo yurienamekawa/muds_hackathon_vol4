@@ -20,6 +20,15 @@ datas = [
 ]
 datas += collect_data_files("webview")
 
+# Google のログイン用ファイル（クラスルーム #36・カレンダー #37）。data/credentials.json があるときだけ中に入れる
+# GitHub には上げない（.gitignore 済み）。作る人の Mac にあるものを、作るときだけ入れる
+GOOGLE_CREDENTIALS = ROOT / "data" / "credentials.json"
+if GOOGLE_CREDENTIALS.exists():
+    datas.append((str(GOOGLE_CREDENTIALS), "."))
+    print("Google のログイン用ファイル（data/credentials.json）を .app に入れます")
+else:
+    print("data/credentials.json がないので、クラスルーム・Google カレンダーなしで作ります")
+
 
 
 def own_modules(*packages: str) -> list[str]:
