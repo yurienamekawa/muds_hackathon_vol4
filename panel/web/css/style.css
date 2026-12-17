@@ -119,35 +119,30 @@ button { font: inherit; cursor: pointer; }
   background: radial-gradient(ellipse at top right, #fffbf5, transparent 70%), #f8f7f3;
   color: #33332f;
 }
-.self-report { max-width: 630px; margin: auto; padding: 22px 20px 17px; }
-.fatigue-bar header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
-.fatigue-bar h1 { font-size: clamp(18px, 4vw, 22px); margin: 0; line-height: 1.4; }
-.fatigue-bar .streak { border-radius: 17px; padding: 6px 12px; background: #f8eddb; color: #825b29; font-size: 13px; }
-.fatigue-bar p { margin: 6px 0 0; font-size: 14px; color: #66645f; line-height: 1.5; }
+.self-report { max-width: 565px; margin: auto; padding: 20px 18px 15px; }
+.fatigue-bar header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px; }
+.fatigue-bar h1 { font-size: clamp(18px, 4vw, 20px); margin: 0; line-height: 1.4; }
+.fatigue-bar .streak { border-radius: 15px; padding: 5px 10px; background: #f8eddb; color: #825b29; font-size: 12px; }
+.fatigue-bar p { margin: 5px 0 0; font-size: 13px; color: #66645f; line-height: 1.5; }
 .fatigue-bar input {
-  appearance: none; -webkit-appearance: none; width: 100%; height: 40px;
-  display: block; margin: 12px 0 0; background: transparent; cursor: pointer;
+  appearance: none; -webkit-appearance: none; width: 100%; height: 36px;
+  display: block; margin: 10px 0 0; background: transparent; cursor: pointer;
   --track: linear-gradient(90deg, #a2d4c3, #f9dda2 51%, #e8918e);
   --shadow: 0 3px 9px #42352536, 0 0 1px #43342330;
 }
-.fatigue-bar input::-webkit-slider-runnable-track { height: 12px; border-radius: 10px; background: var(--track); }
+.fatigue-bar input::-webkit-slider-runnable-track { height: 10px; border-radius: 10px; background: var(--track); }
 .fatigue-bar input::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 28px; height: 28px; margin-top: -8px;
+  -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px;
   border-radius: 50%; background: white; box-shadow: var(--shadow);
 }
-.fatigue-bar input::-moz-range-track { height: 12px; border-radius: 10px; background: var(--track); }
-.fatigue-bar input::-moz-range-thumb { width: 28px; height: 28px; border: none; border-radius: 50%; background: white; box-shadow: var(--shadow); }
-.fatigue-bar .scale { display: flex; position: relative; justify-content: space-between; font-size: clamp(11px, 2.4vw, 14px); color: #514f49; }
+.fatigue-bar input::-moz-range-track { height: 10px; border-radius: 10px; background: var(--track); }
+.fatigue-bar input::-moz-range-thumb { width: 26px; height: 26px; border: none; border-radius: 50%; background: white; box-shadow: var(--shadow); }
+.fatigue-bar .scale { display: flex; justify-content: space-between; font-size: clamp(11px, 2.4vw, 13px); color: #514f49; }
 .fatigue-bar .scale b { display: block; font-size: 1.1em; margin-bottom: 2px; }
-.fatigue-bar .scale span:nth-child(2) { left: 25%; }
-.fatigue-bar .scale span:nth-child(3) { left: 50%; }
-.fatigue-bar .scale span:nth-child(4) { left: 75%; }
-.fatigue-bar .scale span:not(:first-child):not(:last-child) { position: absolute; transform: translateX(-50%); text-align: center; }
-.fatigue-bar .scale span:last-child { text-align: right; }
-.fatigue-bar #hint { text-align: center; margin: 17px 0 13px; font-size: 13px; color: #726e68; }
+.fatigue-bar #hint { text-align: center; margin: 15px 0 12px; font-size: 12px; color: #726e68; }
 .fatigue-bar button {
-  display: block; margin: auto; padding: 0 23px; height: 40px; border: 0; border-radius: 21px;
-  color: white; background: linear-gradient(#eb813c, #cf502f); font-size: 15px; font-weight: 700;
+  display: block; margin: auto; padding: 0 21px; height: 36px; border: 0; border-radius: 19px;
+  color: white; background: linear-gradient(#eb813c, #cf502f); font-size: 14px; font-weight: 700;
   box-shadow: 0 4px 10px #dc713535;
 }
 .fatigue-bar button:disabled { background: linear-gradient(#f5af78, #f28e6c); cursor: default; }
