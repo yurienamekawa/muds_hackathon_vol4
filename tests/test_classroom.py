@@ -30,8 +30,20 @@ class PickTest(unittest.TestCase):
         self.assertEqual(got["hours_left"], 10.0)
         self.assertTrue(got["urgent"])
 
-    def test_skip_past_and_far(self):
-        self.assertIsNone(pick_assignment("calm", [a("past", -1), a("far", 24 * 8)], T0))
+    def test_skip_past_but_keep_far(self):
+        """期限が過ぎた課題は出さない。期限が先の課題も出す（12/17：元気なときは先の課題も進められる）。"""
+        self.assertIsNone(pick_assignment("calm", [a("past", -1)], T0))
+        got = pick_assignment("calm", [a("past", -1), a("far", 24 * 8)], T0)
+        self.assertEqual(got["id"], "far")
+        self.assertFalse(got["urgent"])
+
+    def test_earliest_first_even_if_far(self):
+        got = pick_assignment("calm", [a("month", 24 * 30), a("week", 24 * 8)], T0)
+        self.assertEqual(got["id"], "week")
+
+    def test_days_ahead_limit_still_works(self):
+        with mock.patch.object(config, "ASSIGNMENT_DAYS_AHEAD", 7):
+            self.assertIsNone(pick_assignment("calm", [a("far", 24 * 8)], T0))
 
     def test_none(self):
         self.assertIsNone(pick_assignment("calm", None, T0))
@@ -82,6 +94,8 @@ class FakeService:
              "dueTime": {"hours": 1}, "alternateLink": "https://classroom.google.com/c/1/a/w2"},
             {"id": "w3", "title": "期限なし"},
             {"id": "w4", "title": "先月", "dueDate": {"year": 2025, "month": 11, "day": 1}},
+            {"id": "w5", "title": "来月", "dueDate": {"year": 2026, "month": 1, "day": 20},
+             "alternateLink": "https://classroom.google.com/c/1/a/w5"},
         ]
         subs = [{"courseWorkId": "w2", "state": "TURNED_IN"}, {"courseWorkId": "w1", "state": "CREATED"}]
         self._courses = lambda **k: FakeReq({"courses": [{"id": "1", "name": "統計学"}]})
@@ -108,7 +122,7 @@ class FakeService:
 class FetchTest(unittest.TestCase):
     def test_fetch(self):
         got = classroom.fetch_assignments(FakeService(), T0)
-        self.assertEqual([x["id"] for x in got], ["1:w1", "1:w2"])
+        self.assertEqual([x["id"] for x in got], ["1:w1", "1:w2", "1:w5"])   # 期限が先の課題（来月）も取る
         self.assertFalse(got[0]["submitted"])
         self.assertTrue(got[1]["submitted"])
         self.assertEqual(got[0]["course"], "統計学")
@@ -139,10 +153,10 @@ class CacheTest(unittest.TestCase):
              mock.patch.object(classroom, "_service", return_value=FakeService()):
             self.assertTrue(classroom.refresh_if_stale(T0))
             self.assertIsNone(classroom.refresh_if_stale(T0 + 30 * 60_000))   # 1時間たっていない
-        self.assertEqual(len(classroom.load_assignments(T0)), 2)
+        self.assertEqual(len(classroom.load_assignments(T0)), 3)   # 期限が先の課題も入る
         with mock.patch.object(classroom, "_credentials", side_effect=OSError("offline")):
             self.assertFalse(classroom.refresh_if_stale(T0 + 2 * HOUR))
-        self.assertEqual(len(classroom.load_assignments(T0)), 2)          # 前回の分を使う
+        self.assertEqual(len(classroom.load_assignments(T0)), 3)          # 前回の分を使う
         self.assertEqual(json.loads(self.cache.read_text())["fetched_ms"], T0)
 
     def test_not_logged_in(self):

@@ -218,7 +218,9 @@ CLASSROOM_CREDENTIALS_PATH: Path = (
 )
 GOOGLE_TOKEN_PATH: Path = DATA_DIR / "google_token.json"            # ログインしたあとのトークン（自動で作る）
 CLASSROOM_CACHE_PATH: Path = DATA_DIR / "classroom_cache.json"      # 前回取ってきた課題
-ASSIGNMENT_DAYS_AHEAD = 7     # 期限が今からこの日数以内の課題を取る
+# 期限がこの日数より先の課題は取らない。None なら、期限がまだ来ていない課題を全部取る（12/17 チームで決定）。
+# 元気なときは先の課題も進められるので全部取り、提案には〆切が一番早いものを1つ出す
+ASSIGNMENT_DAYS_AHEAD: int | None = None
 ASSIGNMENT_REFRESH_MIN = 60   # 取りなおす間隔（分）
 ASSIGNMENT_RETRY_MIN = 10     # 取れなかったとき、次に試すまでの分数（その間は前回の分を使う）
 ASSIGNMENT_URGENT_HOURS = 24  # 〆切までこれより短ければ「〆切が近い」として言い方を変える
