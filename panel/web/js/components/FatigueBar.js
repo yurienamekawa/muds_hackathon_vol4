@@ -3,7 +3,6 @@ export const QUESTION = "今の疲れ度合い";
 export function renderFatigueBar(el, onAnswer) {
   el.innerHTML = `
     <header><h1>${QUESTION}</h1><span class="streak" hidden></span></header>
-    <p>今の疲れはどれくらい？</p>
     <input type="range" min="0" max="100" step="1" value="0"
            aria-label="今の疲れ度合い（0〜100）" aria-valuetext="未回答" aria-describedby="hint">
     <div class="scale"><b>0</b><b>100</b></div>
@@ -25,7 +24,7 @@ export function renderFatigueBar(el, onAnswer) {
 
   // 初期位置をクリックしただけでは有効にしない。動かしてから0に戻すことはできる。
   range.addEventListener("input", () => {
-    hint.textContent = "選べたら「記録する」を押してください";
+    hint.textContent = "";
     range.setAttribute("aria-valuetext", "選択済み");
     button.disabled = false;
   });

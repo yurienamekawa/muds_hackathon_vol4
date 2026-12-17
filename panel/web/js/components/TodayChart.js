@@ -10,9 +10,9 @@ const chartBands = {
     const y = scales.y;
     const { left, right } = chartArea;
     const bands = [
-      [70, 100, "rgba(224, 111, 103, 0.08)"],
-      [40, 70, "rgba(234, 185, 107, 0.09)"],
-      [0, 40, "rgba(91, 135, 190, 0.08)"],
+      [70, 100, "rgba(204, 133, 148, 0.08)"],
+      [40, 70, "rgba(219, 175, 71, 0.09)"],
+      [0, 40, "rgba(146, 181, 155, 0.08)"],
     ];
     const ctx = instance.ctx;
     ctx.save();
@@ -29,14 +29,14 @@ const chartBands = {
     for (const index of options.breakIndexes || []) {
       const x = scales.x.getPixelForValue(index);
       ctx.save();
-      ctx.strokeStyle = "#aaaab4";
+      ctx.strokeStyle = "#9b9e88";
       ctx.setLineDash([3, 4]);
       ctx.beginPath();
       ctx.moveTo(x, chartArea.top);
       ctx.lineTo(x, chartArea.bottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#777780";
+      ctx.fillStyle = "#52695c";
       ctx.font = "11px sans-serif";
       ctx.fillText("休憩", x + 4, chartArea.top + 12);
       ctx.restore();
@@ -94,12 +94,12 @@ export function renderTodayChart(el, { history, breaks }) {
       labels: rows.map((row) => hhmm(row.minuteMs)),
       datasets: [{
         data: rows.map((row) => row.score),
-        borderColor: "#3148d5",
-        backgroundColor: "rgba(49, 72, 213, 0.10)",
+        borderColor: "#245844",
+        backgroundColor: "rgba(36, 88, 68, 0.10)",
         borderWidth: 2.5,
         pointRadius: (point) => point.dataIndex === rows.length - 1 ? 4 : 0,
         pointHoverRadius: 4,
-        pointBackgroundColor: "#3148d5",
+        pointBackgroundColor: "#245844",
         pointBorderColor: "#fff",
         pointBorderWidth: 2,
         fill: true,
@@ -119,14 +119,14 @@ export function renderTodayChart(el, { history, breaks }) {
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: "#81818a", maxRotation: 0, autoSkip: false, callback: (_, index) => tickLabels.get(index) || "" },
-          border: { color: "#dedee5" },
+          ticks: { color: "#52695c", maxRotation: 0, autoSkip: false, callback: (_, index) => tickLabels.get(index) || "" },
+          border: { color: "#e2dfcf" },
         },
         y: {
           min: 0,
           max: 100,
-          ticks: { stepSize: 50, color: "#81818a", padding: 8 },
-          grid: { color: "#ededf1" },
+          ticks: { stepSize: 50, color: "#52695c", padding: 8 },
+          grid: { color: "#efeadd" },
           border: { display: false },
         },
       },
