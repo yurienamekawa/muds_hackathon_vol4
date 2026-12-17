@@ -4,7 +4,8 @@ import { hhmm, levelLabel } from "../format.js";
 
 // props: { status }, onOpen: 詳細画面を開く関数
 export function renderScoreCard(el, { status }, onOpen) {
-  const has = status && status.score != null;
+  // 判定保留でも、前回の段階・起動した直後の元気（status.held）があれば出す
+  const has = status && status.level != null;
   el.hidden = !has;
   if (!has) return (el.innerHTML = "");
   el.dataset.level = status.level;

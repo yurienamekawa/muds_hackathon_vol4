@@ -100,13 +100,15 @@ def render(status: dict | None) -> dict:
         state, lines, recording = "paused", ["記録を一時停止しています"], False
     elif not status.get("baseline_ready"):
         state, lines, recording = "learning", ["普段のあなたを覚えています", _learning_line(status.get("learning"))], True
-    elif status.get("pending") or status.get("level") is None:
+    elif status.get("level") is None or (status.get("pending") and not status.get("held")):
         state, lines, recording = "pending", ["打鍵が少ないので判定を保留しています"], True
     else:
+        # 判定保留でも、前回の段階（held=last）や起動した直後の元気（held=start）があればそれを出す
         state, recording = "score", True
         level = status["level"]
         label = LEVEL_LABELS.get(level, level)
-        lines = [f"今の疲れ：{label}（{_fmt_score(status.get('score'))}）"]
+        score = status.get("score")
+        lines = [f"今の疲れ：{label}" + (f"（{_fmt_score(score)}）" if score is not None else "")]
         if status.get("reason"):
             lines.append(status["reason"])
 
