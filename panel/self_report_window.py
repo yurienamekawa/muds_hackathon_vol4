@@ -19,7 +19,7 @@ import sys
 import threading
 
 URL = "http://127.0.0.1:8765/ui/self-report.html?native=1"
-SIZE = (380, 200)       # 幅, 高さ
+SIZE = (530, 275)       # 幅, 高さ
 MARGIN = (16, 40)       # 画面の右上からの余白（右, 上）。メニューバーの下あたりに出す
 
 

@@ -92,6 +92,10 @@ def create_app(db: Database) -> FastAPI:
     def assignments_open(body: dict = Body(default={})):
         return svc.open_assignment(body)
 
+    @app.get("/self-report/streak")
+    def report_streak():
+        return svc.report_streak()
+
     @app.post("/self-report")
     def self_report(body: dict = Body(...)):
         return svc.self_report(body)
