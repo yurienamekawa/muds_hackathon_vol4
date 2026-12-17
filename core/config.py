@@ -106,8 +106,9 @@ SYNC_INTERVAL_S = 300         # 送る間隔（秒）。記録中は、起動直
 SYNC_BATCH_SIZE = 1000        # 1回に送る行数（テーブルごと）
 
 # 自己申告のかんたん版（Issue #5）。間隔は .env の SELF_REPORT_INTERVAL_MIN で変えられる（試すときは 2 などにする）
-SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "60"))   # 聞く間隔（分）
-SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（50〜70分）
+# 12/17：重みの回帰（#10）のサンプルを早くためるため、60分 → 30分にした（チームで決める。戻すなら "60"）
+SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "30"))   # 聞く間隔（分）
+SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（間隔の2割まで。30分なら24〜36分）
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
