@@ -156,7 +156,7 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(len(classroom.load_assignments(T0)), 3)   # 期限が先の課題も入る
         with mock.patch.object(classroom, "_credentials", side_effect=OSError("offline")):
             self.assertFalse(classroom.refresh_if_stale(T0 + 2 * HOUR))
-        self.assertEqual(len(classroom.load_assignments(T0)), 2)          # 前回の分を使う
+        self.assertEqual(len(classroom.load_assignments(T0)), 3)          # 前回の分を使う
         self.assertEqual(json.loads(self.cache.read_text())["fetched_ms"], T0)
 
     def test_not_logged_in(self):
