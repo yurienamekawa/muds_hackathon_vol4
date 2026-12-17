@@ -27,7 +27,7 @@ from pathlib import Path
 
 import rumps
 
-from core import classroom, config
+from core import classroom, config, schedule
 from core.storage.db import now_ms
 from menubar.view import LEVEL_LABELS, render
 
@@ -191,6 +191,12 @@ class MenubarApp(rumps.App):
         if app_mode and classroom.can_login():
             self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
             extra.append(self.google_item)
+        # Google カレンダー（#37）。クラスルームとは別のアカウントのこともあるので、別の項目にする
+        self.calendar_item = None
+        self._calendar_busy = False
+        if app_mode and schedule.can_login():
+            self.calendar_item = rumps.MenuItem(self._calendar_title(), callback=self.calendar_login)
+            extra.append(self.calendar_item)
         self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, *extra, None,
                      rumps.MenuItem("終了（記録も止める）" if app_mode else "終了", callback=self.quit)]
         self.recording = True
@@ -319,6 +325,8 @@ class MenubarApp(rumps.App):
             item.set_callback(None if offline else cb)
         if self.google_item is not None and not self._google_busy:
             self.google_item.title = self._google_title()
+        if self.calendar_item is not None and not self._calendar_busy:
+            self.calendar_item.title = self._calendar_title()
 
     def open_panel(self, _sender) -> None:
         self.toggle_panel()
@@ -373,6 +381,29 @@ class MenubarApp(rumps.App):
 
         self._google_busy = True
         sender.title = "Google にログイン中…（ブラウザを見てください）"
+        threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
+
+    @staticmethod
+    def _calendar_title() -> str:
+        return "Google カレンダーにログインし直す" if schedule.google_logged_in() else "Google カレンダーにログイン"
+
+    def calendar_login(self, sender) -> None:
+        if self._calendar_busy:
+            return
+
+        def run():
+            try:
+                schedule.login()
+            except Exception as e:
+                log.exception("Google カレンダーにログインできませんでした")
+                notify("Google カレンダーにログインできませんでした", str(e)[:120])
+            else:
+                notify("Google カレンダーにログインしました", "10分ほどで、予定が提案と明日の予測に出るようになります")
+            finally:
+                self._calendar_busy = False   # メニューの文字は refresh（1分ごと）で戻す
+
+        self._calendar_busy = True
+        sender.title = "Google カレンダーにログイン中…（ブラウザを見てください）"
         threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
 
     def quit(self, _sender) -> None:

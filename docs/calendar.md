@@ -26,6 +26,10 @@ python -m core.schedule list       # 今日と明日の予定が出れば OK
 
 そのあと、記録（`python -m core.main`）を起動し直す。
 
+## .app のとき
+- **Google カレンダー**：メニューバーのアイコンを右クリック →「**Google カレンダーにログイン**」（.app に credentials.json が入っているとき。#51）。クラスルームの「Google にログイン」とは別の項目なので、別のアカウントでもログインできる
+- **Mac の「カレンダー」**：Google のテストユーザーに入っていない人はこちら（下）
+
 ## Mac の「カレンダー」から読む（.app のとき）
 ```bash
 python -m core.schedule allow      # 「カレンダーへのアクセス」の画面が出るので許可する

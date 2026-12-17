@@ -177,6 +177,24 @@ def google_logged_in() -> bool:
     return config.GOOGLE_CALENDAR_TOKEN_PATH.exists()
 
 
+def can_login() -> bool:
+    """Google カレンダーにログインできるか（クラスルームと同じログイン用ファイルがあるか。.app なら中に入れたものも）。"""
+    return config.CLASSROOM_CREDENTIALS_PATH.exists()
+
+
+def login() -> None:
+    """ブラウザで Google カレンダーにログインして、トークンを保存する（.app のメニュー「Google カレンダーにログイン」から）。
+    前のトークンがあってもログインし直す。失敗したら前のトークンはそのまま残る。"""
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), GOOGLE_SCOPES)
+    creds = flow.run_local_server(port=0)
+    token_path = config.GOOGLE_CALENDAR_TOKEN_PATH
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path.write_text(creds.to_json(), encoding="utf-8")
+    os.chmod(token_path, 0o600)
+
+
 def _google_credentials(interactive: bool):
     """保存したトークンを読む。interactive=True ならブラウザでログインして保存する。"""
     from google.auth.transport.requests import Request

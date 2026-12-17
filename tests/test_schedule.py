@@ -243,5 +243,28 @@ class GoogleTest(unittest.TestCase):
         g.assert_called_once()
 
 
+class LoginTest(unittest.TestCase):
+    def test_can_login_uses_same_file_as_classroom(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "credentials.json"
+            with mock.patch.object(config, "CLASSROOM_CREDENTIALS_PATH", f):
+                self.assertFalse(schedule.can_login())
+                f.write_text("{}")
+                self.assertTrue(schedule.can_login())
+
+    def test_login_saves_calendar_token_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            creds = mock.Mock(to_json=lambda: '{"token": "x"}')
+            flow = mock.Mock(run_local_server=lambda port: creds)
+            fake = mock.Mock(InstalledAppFlow=mock.Mock(from_client_secrets_file=lambda path, scopes: flow))
+            with mock.patch.dict(sys.modules, {"google_auth_oauthlib.flow": fake}), \
+                    mock.patch.object(config, "GOOGLE_CALENDAR_TOKEN_PATH", d / "cal.json"), \
+                    mock.patch.object(config, "GOOGLE_TOKEN_PATH", d / "classroom.json"):
+                schedule.login()
+                self.assertTrue((d / "cal.json").exists())
+                self.assertFalse((d / "classroom.json").exists())     # クラスルームのログインには触らない
+
+
 if __name__ == "__main__":
     unittest.main()
