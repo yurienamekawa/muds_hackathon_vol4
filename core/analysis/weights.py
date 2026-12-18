@@ -10,13 +10,14 @@
   ・ズレは今の基準（baseline）で計算する（#10 と同じ z_scores。−3〜+3 に切る。値が空の指標は 0 = 普段どおり）
   ・係数は 0 以上にする（6つとも「大きいほど疲れ」に向きをそろえてあるので、マイナスの重みは使わない）
   ・係数が大きく振れすぎないように、少しだけ小さく引き戻す（リッジ。強さは config.WEIGHTS_RIDGE）
-  ・係数を足して1になるように割って、重みにする（今の手で決めた重みと同じ目盛り）
-  ・サンプルが config.WEIGHTS_MIN_SAMPLES より少ないうち、または係数が全部 0 になったときは、
-    今までどおり config.SCORE_WEIGHTS（手で決めた重み）を使う
+  ・係数を足して1になるように割って、重みにする（チームの重みと同じ目盛り）
+  ・最初はチームの重み（config.SCORE_WEIGHTS。12/19 にチーム3人の自己申告から回帰で決めたもの）。
+    自分の自己申告が config.WEIGHTS_MIN_SAMPLES 件たまったら、自分の回帰の重みを混ぜ始め、
+    たまるほど自分の重みに近づける：自分の割合 = n ÷（n ＋ config.WEIGHTS_BLEND_N）
 
 使い方:
     from core.analysis.weights import get_weights
-    get_weights(user_id)   # {"weights": {...}, "source": "regression" か "config", "n_samples": 12, ...}
+    get_weights(user_id)   # {"weights": {...}, "source": "team" か "personal", "personal_share": 0.4, ...}
 
 今いくつ自己申告がたまっていて、どの重みを使っているかを見る（.env の USER_ID と DB_PATH を使う）:
     python -m core.analysis.weights
@@ -138,26 +139,37 @@ def fit_weights(X: np.ndarray, y: np.ndarray) -> dict | None:
 # ----------------------------------------------------------------------
 # 3. 使う重みを決める（#10 のスコアから呼ぶ）
 # ----------------------------------------------------------------------
+def personal_share(n: int) -> float:
+    """自分の回帰の重みをどれだけ混ぜるか（0〜1）。WEIGHTS_MIN_SAMPLES 件までは 0、そこから n ÷（n ＋ WEIGHTS_BLEND_N）。"""
+    if n < config.WEIGHTS_MIN_SAMPLES:
+        return 0.0
+    return n / (n + config.WEIGHTS_BLEND_N)
+
+
 def get_weights(
     user_id: str, db_path: Path | str | None = None, baseline: dict | None = None,
 ) -> dict:
-    """スコアに使う重み。
+    """スコアに使う重み。チームの重み（config.SCORE_WEIGHTS）に、自分の回帰の重みを、たまった分だけ混ぜる。
 
-    {"weights": {指標: 重み}, "source": "regression" か "config",
-     "n_samples": 使えた自己申告の数, "min_samples": 切り替わる数, "r": 当てはまり（回帰のときだけ）}
+    {"weights": {指標: 重み}, "source": "team" か "personal",
+     "personal_share": 自分の重みの割合 0〜1, "n_samples": 使えた自己申告の数,
+     "min_samples": 混ぜ始める数, "personal": 自分の回帰の重み（混ぜる前）, "r": 当てはまり}
     """
-    out = {"weights": dict(config.SCORE_WEIGHTS), "source": "config",
-           "n_samples": 0, "min_samples": config.WEIGHTS_MIN_SAMPLES, "r": None}
+    team = dict(config.SCORE_WEIGHTS)
+    out = {"weights": team, "source": "team", "personal_share": 0.0, "n_samples": 0,
+           "min_samples": config.WEIGHTS_MIN_SAMPLES, "personal": None, "r": None}
     if not config.WEIGHTS_FROM_REGRESSION:
         return out
     X, y = training_samples(user_id, db_path=db_path, baseline=baseline)
     out["n_samples"] = int(len(y))
-    if len(y) < config.WEIGHTS_MIN_SAMPLES:
+    share = personal_share(len(y))
+    if share <= 0:
         return out
     fit = fit_weights(X, y)
     if fit is None:
         return out
-    out.update(weights=fit["weights"], source="regression", r=fit["r"])
+    mixed = {m: share * fit["weights"][m] + (1 - share) * team[m] for m in METRICS}
+    out.update(weights=mixed, source="personal", personal_share=share, personal=fit["weights"], r=fit["r"])
     return out
 
 
@@ -168,14 +180,13 @@ if __name__ == "__main__":
     user_id = config.USER_ID
     X, y = training_samples(user_id)
     info = get_weights(user_id)
-    print(f"{config.DB_PATH}：重みの学習に使える自己申告 {len(y)} 件（{config.WEIGHTS_MIN_SAMPLES} 件で回帰の重みに切り替え）")
-    print(f"今スコアに使っている重み：{'回帰で決めた重み' if info['source'] == 'regression' else '手で決めた重み（config.SCORE_WEIGHTS）'}")
+    print(f"{config.DB_PATH}：重みの学習に使える自己申告 {len(y)} 件")
+    print(f"今の重み：チームの重み {1 - info['personal_share']:.0%} ＋ 自分の回帰の重み {info['personal_share']:.0%}"
+          f"（{config.WEIGHTS_MIN_SAMPLES} 件から混ぜ始め、{config.WEIGHTS_BLEND_N} 件で半分ずつ）")
     fit = fit_weights(X, y) if len(y) >= 2 else None
-    print(f"\n{'指標':<18}{'手で決めた':>10}{'回帰（参考）':>14}")
+    print(f"\n{'指標':<18}{'チーム':>8}{'自分の回帰':>12}{'今使う重み':>12}")
     for m in METRICS:
         reg = f"{fit['weights'][m]:.2f}" if fit else "−"
-        print(f"{m:<18}{config.SCORE_WEIGHTS[m]:>10.2f}{reg:>14}")
+        print(f"{m:<18}{config.SCORE_WEIGHTS[m]:>8.2f}{reg:>12}{info['weights'][m]:>12.2f}")
     if fit and fit["r"] is not None:
-        print(f"\n回帰の当てはまり（予測と自己申告の相関、同じデータで見たもの）：{fit['r']:.2f}")
-    if len(y) < config.WEIGHTS_MIN_SAMPLES:
-        print("まだ少ないので、回帰の重みは参考です（ブレが大きい）")
+        print(f"\n自分の回帰の当てはまり（予測と自己申告の相関、同じデータで見たもの）：{fit['r']:.2f}")

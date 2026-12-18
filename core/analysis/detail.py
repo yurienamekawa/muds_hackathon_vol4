@@ -4,11 +4,11 @@
 DB は読み取り専用で開くので、記録中のデータを壊さない。数の決まりは core/config.py の DETAIL_*。
 
 疲れ方のタイプ（fatigue_type）
-  ・「疲れているとき」＝ スコアが DETAIL_TIRED_SCORE 以上の分 ＋ 自己申告が DETAIL_TIRED_VAS 以上だった
-    ときの、答える前の15分（DETAIL_REPORT_WINDOW_MIN）
+  ・「疲れているとき」＝ 自己申告が DETAIL_TIRED_VAS 以上だったときの、答える前の15分（DETAIL_REPORT_WINDOW_MIN）。
+    スコアの高い分は使わない（スコアは重みの大きい指標ほど上がりやすく、その指標のタイプに偏るため。#71）
   ・その分の6つの指標の「普段からのズレ」（#10 と同じ z。向きをそろえ ±3 に切る）を平均し、
-    いちばん大きい指標でタイプを決める（タイプの名前は画面の format.js）
-  ・基準がない、または「疲れているとき」が DETAIL_TYPE_MIN_MINUTES 分より少ないうちは「判定中」（learning）
+    いちばん大きい指標でタイプを決める。それでも DETAIL_TYPE_STABLE_Z 未満なら「安定型」（名前とアイコンは画面の format.js）
+  ・基準がない、または「疲れた」の回答が DETAIL_TYPE_MIN_REPORTS 回より少ないうちは「判定中」（learning）
 
 疲れやすい時間（peak_hours。#64）
   ・全部の記録で、その日ごとに1時間ずつ平均 → 日をまたいで平均する（日本時間 0〜24時）
@@ -78,15 +78,8 @@ def _round(v, digits: int = 1):
 # ----------------------------------------------------------------------
 # 疲れ方のタイプ
 # ----------------------------------------------------------------------
-def _tired_minutes(user_id: str, since: int, until: int, db_path) -> set[int]:
-    """「疲れているとき」の minute_ms の集まり（スコアが高い分 ＋ 自己申告が高かった前の15分）。"""
-    scores = _query(
-        db_path,
-        "SELECT minute_ms FROM scores WHERE user_id = ? AND minute_ms > ? AND minute_ms <= ? "
-        "AND pending = 0 AND score >= ?",
-        (user_id, since, until, config.DETAIL_TIRED_SCORE),
-    )
-    tired = set(scores["minute_ms"].astype(int)) if not scores.empty else set()
+def _tired_windows(user_id: str, since: int, until: int, db_path) -> list[set[int]]:
+    """「疲れているとき」：「疲れた（DETAIL_TIRED_VAS 以上）」と答えた前15分。答え1回ごとに minute_ms の集まり。"""
     reports = _query(
         db_path,
         "SELECT answer_ms FROM self_reports WHERE user_id = ? AND response = 'answered' "
@@ -94,47 +87,52 @@ def _tired_minutes(user_id: str, since: int, until: int, db_path) -> set[int]:
         (user_id, since, until, config.DETAIL_TIRED_VAS),
     )
     window = config.DETAIL_REPORT_WINDOW_MIN * MIN_MS
+    out = []
     for answer_ms in (reports["answer_ms"].astype(int) if not reports.empty else []):
         end = answer_ms - answer_ms % MIN_MS            # 答えた時刻を含む分の区切り
-        tired.update(range(end - window + MIN_MS, end + MIN_MS, MIN_MS))
-    return tired
+        out.append(set(range(end - window + MIN_MS, end + MIN_MS, MIN_MS)))
+    return out
 
 
 def fatigue_type(user_id: str, now_ms: int, db_path: Path | str | None = None) -> dict:
-    """疲れているときに、普段からいちばんズレる指標。
+    """疲れ方のタイプ（#71）：「疲れた」と答えた前15分で、普段からいちばんズレていた指標。
 
-    {"status": "ready"|"learning", "metric": "delete_rate"|None, "tired_minutes": 42,
-     "minutes_needed": 30, "z": {"delete_rate": 1.8, ...}}
+    「疲れた」の回答（その前15分に記録があるもの）が DETAIL_TYPE_MIN_REPORTS 回たまるまでは「判定中」。
+    いちばんズレていた指標でも DETAIL_TYPE_STABLE_Z 未満なら「安定型」（metric = "steady"）。
+
+    {"status": "ready"|"learning", "metric": "delete_rate"|"steady"|None, "tired_reports": 6,
+     "reports_needed": 5, "tired_minutes": 84, "z": {"delete_rate": 1.8, ...}}
     """
-    out = {"status": "learning", "metric": None, "tired_minutes": 0,
-           "minutes_needed": config.DETAIL_TYPE_MIN_MINUTES, "z": {}}
+    out = {"status": "learning", "metric": None, "tired_reports": 0,
+           "reports_needed": config.DETAIL_TYPE_MIN_REPORTS, "tired_minutes": 0, "z": {}}
     baseline = get_baseline(user_id, db_path=db_path)
     if not baseline:
         return out
-    since = now_ms - config.DETAIL_TYPE_DAYS * DAY_MS
-    tired = _tired_minutes(user_id, since, now_ms, db_path)
-    if not tired:
+    since = now_ms - config.DETAIL_TYPE_DAYS * DAY_MS if config.DETAIL_TYPE_DAYS else 0
+    windows = _tired_windows(user_id, since, now_ms, db_path)
+    if not windows:
         return out
     feats = _query(
         db_path,
         f"SELECT minute_ms, {', '.join(METRICS)} FROM features_1min "
         "WHERE user_id = ? AND minute_ms > ? AND minute_ms <= ? AND pending = 0",
-        (user_id, since, now_ms),
+        (user_id, since - config.DETAIL_REPORT_WINDOW_MIN * MIN_MS, now_ms),
     )
     if feats.empty:
         return out
+    have = set(feats["minute_ms"].astype(int))
+    out["tired_reports"] = sum(1 for w in windows if w & have)     # 前15分に記録があった「疲れた」の回答
+    tired = set().union(*windows)
     feats = feats[feats["minute_ms"].astype(int).isin(tired)]
     out["tired_minutes"] = len(feats)
     if not len(feats):
         return out
     z = pd.DataFrame([z_scores(rec, baseline) for rec in feats.to_dict("records")]).mean()
     out["z"] = {m: _round(z[m], 2) for m in METRICS if m in z and not pd.isna(z[m])}
-    if len(feats) < config.DETAIL_TYPE_MIN_MINUTES or not out["z"]:
+    if out["tired_reports"] < config.DETAIL_TYPE_MIN_REPORTS or not out["z"]:
         return out
     top = max(out["z"], key=out["z"].get)
-    if out["z"][top] <= 0:              # どの指標も普段と変わらないなら、まだ決めない
-        return out
-    out.update(status="ready", metric=top)
+    out.update(status="ready", metric=top if out["z"][top] >= config.DETAIL_TYPE_STABLE_Z else "steady")
     return out
 
 

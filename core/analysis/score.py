@@ -75,7 +75,7 @@ def z_scores(features: dict, baseline: dict) -> dict[str, float]:
 def deviation(z: dict[str, float], weights: dict[str, float] | None = None) -> float | None:
     """ズレの合計（重みつき）。使えた指標の重みで割り直すので、指標が欠けても目盛りは同じ。
 
-    weights を省略すると config.SCORE_WEIGHTS（手で決めた重み）。回帰の重みは weights.get_weights から渡す。
+    weights を省略すると config.SCORE_WEIGHTS（チームの重み）。自分の重みを混ぜたものは weights.get_weights から渡す。
     """
     weights = weights or config.SCORE_WEIGHTS
     used = {m: weights[m] for m in z}
@@ -120,7 +120,7 @@ def compute_scores(
     """start_ms〜end_ms の features_1min の分ごとにスコアを計算する。1行 = 1分。
 
     基準がまだないときは None（何も出さない）。判定保留の分は、score などを空にした行を作る。
-    weights を省略すると、weights.get_weights で決める（自己申告が少ないうちは手で決めた重み）。
+    weights を省略すると、weights.get_weights で決める（自己申告が少ないうちはチームの重み）。
     """
     baseline = baseline if baseline is not None else get_baseline(user_id, db_path=db_path)
     if not baseline:

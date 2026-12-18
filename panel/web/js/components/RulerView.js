@@ -1,7 +1,7 @@
 // 詳細画面：疲れ方のタイプ、時間帯、明日の予測（#17）
 // 中身は全部 /detail（core/analysis/detail.py）から。データが足りない間は「判定中」「データをためています」
 import { esc } from "./util.js";
-import { fatigueType } from "../format.js";
+import { fatigueType, typeIcon } from "../format.js";
 
 const hourLabel = (hour) => `${hour}時`;
 
@@ -78,7 +78,7 @@ function profileHtml(type) {
   return `
     <section class="detail-profile">
       <div class="detail-profile__avatar" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#e6efdf"/><path d="M13 27c3-7 6-7 10 0s7 7 11 0" fill="none" stroke="#245844" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="18" r="2.4" fill="#245844"/><circle cx="30" cy="18" r="2.4" fill="#245844"/><path d="m35 10 4-3m-2 8 5-1" stroke="#245844" stroke-width="2.5" stroke-linecap="round"/></svg>
+        ${typeIcon(type)}
       </div>
       <div class="detail-profile__copy">
         <p>あなたの疲れ方</p>

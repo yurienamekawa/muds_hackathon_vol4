@@ -75,7 +75,7 @@ class PartsTest(unittest.TestCase):
 
     def test_reason_picks_biggest(self):
         """理由は「重み×ズレ」が一番大きい指標。打ち間違いが多いとき。"""
-        feats = {**NORMAL, "delete_rate": 0.14, "app_switch_count": 4}   # z = 3 と z = 2
+        feats = {**NORMAL, "delete_rate": 0.14, "app_switch_count": 3}   # z = 3 と z = 1
         z = score.z_scores(feats, self.baseline)
         text, top = score.reason(z)
         self.assertEqual(top, "delete_rate")
@@ -85,7 +85,8 @@ class PartsTest(unittest.TestCase):
         """値が空の指標は飛ばし、残りの重みで割り直す。"""
         z = score.z_scores({**NORMAL, "hold_median_ms": None, "delete_rate": 0.14}, self.baseline)
         self.assertNotIn("hold_median_ms", z)
-        self.assertAlmostEqual(score.deviation(z), 0.30 * 3 / 0.85)
+        w = config.SCORE_WEIGHTS
+        self.assertAlmostEqual(score.deviation(z), w["delete_rate"] * 3 / (1 - w["hold_median_ms"]))
 
 
 class ScoresTableTest(unittest.TestCase):
@@ -143,7 +144,9 @@ class ScoresTableTest(unittest.TestCase):
         self.assertEqual(hist[0]["level"], "calm")
         self.assertLess(s[10], s[12])            # 変わった直後はまだ上がりきらない
         self.assertAlmostEqual(s[14], s[19])     # 5分たつと落ち着く
-        self.assertGreaterEqual(s[19], 60)       # z = 3（打ち間違い）と 3（リズム）
+        w = config.SCORE_WEIGHTS                 # z = 3（打ち間違い）と 3（リズム）。チームの重みで
+        self.assertAlmostEqual(s[19], score.to_score(3 * (w["delete_rate"] + w["iki_iqr_ms"])), places=3)
+        self.assertGreater(s[19], s[0] + 20)
 
         latest = score.get_latest_score("test", db_path=self.path)
         self.assertEqual(latest["minute_ms"], end)
