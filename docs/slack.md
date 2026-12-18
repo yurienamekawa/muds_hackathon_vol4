@@ -21,7 +21,7 @@
      name: 疲れログ
    features:
      bot_user:
-       display_name: 疲れログ
+       display_name: tsukare-log    # 英数字とハイフンだけ（日本語だとエラーになる）
        always_online: true
      app_home:
        messages_tab_enabled: true
