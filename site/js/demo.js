@@ -134,6 +134,18 @@
     $("[data-download-meta]").textContent = "M1 以降の Mac 向け・zip は準備中です";
   }
 
+  // 「壊れているため開けません」のときのコマンドをコピー
+  const copy = $("[data-copy]");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("[data-cmd]").textContent);
+      copy.textContent = "コピーしました";
+    } catch (e) {
+      copy.textContent = "選んでコピーしてください";
+    }
+    setTimeout(() => (copy.textContent = "コピー"), 2000);
+  });
+
   show(0);
   restartTimer();
   fetch("data/levels.json")

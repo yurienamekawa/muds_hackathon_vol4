@@ -82,6 +82,15 @@
         <li><strong>「このまま開く」</strong><span>「開けません」と出たら「完了」→ <b>システム設定 → プライバシーとセキュリティ</b> の下のほうの「このまま開く」を押す</span></li>
         <li><strong>「体験モードで見る」</strong><span>最初の画面で押すと、すぐメニューバーにみまもりんが出て、8秒ごとに変わります。左クリックでパネル</span></li>
       </ol>
+      <div class="mac__trouble">
+        <p><b>「壊れているため開けません」と出たとき</b>（ダウンロードしたアプリに Mac が付ける印のせいで、壊れてはいません）</p>
+        <ol>
+          <li>「キャンセル」を押す（ゴミ箱には入れない）</li>
+          <li>「ターミナル」（アプリケーション → ユーティリティ）を開いて、下の1行を貼り付けて Enter</li>
+        </ol>
+        <p class="mac__cmd"><code data-cmd>xattr -cr /Applications/fatigue-log.app</code><button class="mac__copy" type="button" data-copy>コピー</button></p>
+        <p>もう一度 fatigue-log を開くと、開けるようになります。</p>
+      </div>
     </section>
 
     <section class="mac__block">

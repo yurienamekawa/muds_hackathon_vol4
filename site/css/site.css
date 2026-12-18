@@ -101,6 +101,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
 .mac__steps li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: var(--sage); color: var(--text); font-weight: 800; }
 .mac__steps strong { font-size: 16px; }
+.mac__trouble { margin-top: 14px; padding: 14px 16px; background: #fbefe6; border: 1px solid #efd3c2; border-radius: 14px; font-size: 14px; }
+.mac__trouble p { margin: 0 0 6px; }
+.mac__trouble ol { margin: 0 0 8px; padding-left: 1.4em; }
+.mac__cmd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mac__cmd code { padding: 8px 10px; font-size: 14px; background: var(--card); border: 1px solid var(--line); user-select: all; overflow-wrap: anywhere; }
+.mac__copy { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-weight: 600; cursor: pointer; }
 .mac__notes { margin: 14px 0 0; padding-left: 1.3em; color: var(--sub); font-size: 14px; }
 .mac__notes li + li { margin-top: 4px; }
 .mac__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }

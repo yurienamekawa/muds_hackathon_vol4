@@ -14,7 +14,8 @@ bash scripts/build_app.sh
 2. PyInstaller（`packaging/fatigue-log.spec`）で `dist/fatigue-log.app` を作る
    - `data/credentials.json`（Google のログイン用ファイル、#36）があれば、`.app` の中（`Contents/Resources`）に入れる。下の「Google のログイン用ファイル」を見る
 3. 中に Secret キーやパスワードらしきものがないか確かめる
-4. 配る用の `dist/fatigue-log-mac.zip` を作る
+4. 署名をつけ直す（`codesign --sign -`。ad-hoc 署名なので Apple の開発者登録はいらない）。これがないと、ダウンロードした人の Mac で「壊れているため開けません」と出る
+5. 配る用の `dist/fatigue-log-mac.zip` を作る
 
 `build/` と `dist/` は GitHub に上げない（.gitignore 済み）。
 
