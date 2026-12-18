@@ -244,13 +244,14 @@ class MenubarApp(rumps.App):
             self.login_menu_item.state = int(bool(login_item[0]()))
             extra = [self.login_menu_item]
         # Google のログイン（クラスルーム #36・カレンダー #37）。.app ではターミナルから login できないので、メニューから行う。
+        # どのアカウントでつないでいるかを見られるように、ターミナルから動かすときも出す（credentials.json があれば。#62）
         # クラスルームは大学のアカウント、カレンダーは自分のアカウント、のように別々につなげる（#62）。
         # 「クラスルーム：○○@xxx.ac.jp」の下に「ログイン／アカウントを変える」「ログアウト」を出す
         self.google_items: dict[str, GoogleMenu] = {}
-        if app_mode and classroom.can_login():
+        if classroom.can_login():
             self.google_items["classroom"] = GoogleMenu("classroom", classroom, "クラスルーム",
                                                          "10分ほどで、クラスルームの課題が提案に出るようになります")
-        if app_mode and schedule.can_login():
+        if schedule.can_login():
             self.google_items["calendar"] = GoogleMenu("calendar", schedule, "Google カレンダー",
                                                         "10分ほどで、予定が提案と明日の予測に出るようになります")
         extra.extend(m.item for m in self.google_items.values())
