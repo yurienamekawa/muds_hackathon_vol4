@@ -90,7 +90,7 @@ function profileHtml(type) {
 
 // 疲れやすい時間（#64）：0〜24時を12個の四角（1つ2時間）で出す。色は平均スコアの濃い・薄い（緑だけ）。
 //   0点が白、100点がすごく濃い緑。ピークは決めない（山が2つある人もそのまま出る）。
-//   使っていない時間は塗らずに、うすい緑の点線の枠だけ（灰色・茶色は使わない）
+//   使っていない時間は塗らずに、うすい緑の枠だけ（灰色・茶色は使わない）
 const GREENS = [                                    // 平均スコア → 色。途中もくすまずに緑らしい色を通る
   [0, [255, 255, 255]], [25, [221, 238, 214]], [50, [160, 202, 156]],
   [75, [84, 145, 106]], [100, [26, 74, 55]],
@@ -111,15 +111,15 @@ function shade(score) {
   return `rgb(${GREENS[GREENS.length - 1][1].join(",")})`;
 }
 
-// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その時間の中で一番濃い色
-//   （その時間の平均スコアの一番高いもの）。どの時間も使っていなければ、点線の枠だけ
+// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その2時間の平均スコアの平均
+//   （使っていない時間は入れない）。どの時間も使っていなければ、うすい緑の枠だけ
 //   白に近い四角（WHITE_EDGE 点より下）は、背景にとけないようにうすい緑で縁取る
 const HOURS_PER_BOX = 2;
 const WHITE_EDGE = 20;
 const EDGE = "#c9dcc4";
 
 export function timeBoxes(hours) {
-  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は点線の枠にして崩れないように）
+  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は枠だけにして崩れないように）
   const byHour = new Map(hours.map((h) => [h.hour, h.mean]));
   const boxes = [];
   for (let from = 0; from < 24; from += HOURS_PER_BOX) {
@@ -128,7 +128,7 @@ export function timeBoxes(hours) {
       const v = byHour.get(h);
       if (v != null) means.push(v);
     }
-    boxes.push({ from, to: from + HOURS_PER_BOX, mean: means.length ? Math.max(...means) : null });
+    boxes.push({ from, to: from + HOURS_PER_BOX, mean: means.length ? means.reduce((a, b) => a + b, 0) / means.length : null });
   }
   return boxes;
 }
