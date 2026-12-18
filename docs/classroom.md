@@ -86,6 +86,7 @@ Google Cloud の「OAuth 同意画面」がテスト中のあいだは、**つ�
 - 「今日・明日」は日本時間の日付で数える（今夜 23:59 〆切も、明日の朝〆切も「今日・明日」）
 - 言い方は段階と〆切までの時間で変わる（`ASSIGNMENT_TEXT`。24時間を切ったら「〆切が近い」の言い方）
 - 数字は `core/config.py` の `ASSIGNMENT_ALWAYS_DAYS`（1 = 今日・明日）と `ASSIGNMENT_LATER_LEVELS`
+- **課題がなくて元気なとき**は、課題の代わりに「**未来創造に取り組む**」を出す（リンクなし。`panel/web/js/components/SuggestionCard.js` の `IDLE_TASK`）
 
 ## 仕組み
 | ファイル | 中身 |

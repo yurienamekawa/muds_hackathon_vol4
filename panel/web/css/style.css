@@ -69,6 +69,8 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .suggestion-card__copy { flex: 1; }
 .suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
 .suggestion-card__assignment:hover { border-color: var(--accent); }
+.suggestion-card__idle { cursor: default; }
+.suggestion-card__idle:hover { border-color: var(--line); }   /* 課題がなくて元気なとき。押せない */
 .suggestion-card__assignment.is-urgent { border-left: 4px solid var(--accent); }
 .suggestion-card__assignment-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }   /* 授業名と〆切を横に並べる（入らなければ折り返す） */
 .suggestion-card__assignment-course { font-size: 15px; font-weight: 700; }

@@ -21,6 +21,17 @@ function assignmentHtml(a) {
     </button>`;
 }
 
+// 課題がなくて元気なとき（12/18）：クラスルームの課題の代わりに出す。リンクはなし（押しても何も開かない）
+const IDLE_TASK = "未来創造に取り組む";
+
+function idleTaskHtml(suggestion) {
+  if (suggestion.assignment || suggestion.level !== "calm") return "";
+  return `
+    <div class="suggestion-card__assignment suggestion-card__idle">
+      <span class="suggestion-card__assignment-course">${esc(IDLE_TASK)}</span>
+    </div>`;
+}
+
 // もうすぐ始まるカレンダーの予定（#37）
 function nextEventHtml(e) {
   if (!e) return "";
@@ -42,6 +53,7 @@ export function renderSuggestionCard(el, { suggestion }, onOpenAssignment) {
       <p class="suggestion-card__head"><span class="suggestion-card__label">今やるなら</span><span class="suggestion-card__title">${esc(kinds[suggestion.kind] || suggestion.title)}</span></p>
       ${nextEventHtml(suggestion.nextEvent)}
       ${assignmentHtml(suggestion.assignment)}
+      ${idleTaskHtml(suggestion)}
     </div>
   `;
   const assignment = el.querySelector(".suggestion-card__assignment");
