@@ -6,6 +6,7 @@ import { fatigueType, weekdayLabel } from "../format.js";
 const hourLabel = (hour) => `${hour}時`;
 
 let chart = null;
+let animated = false;   // 一度描いたら、次からはアニメーションしない
 
 // ラベル（休憩・しきい値）を、グラフの点の位置に合わせて置く
 function placeLabel(label, x, y) {
@@ -56,7 +57,7 @@ function renderForecast(canvas, forecast, labels) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 250 },
+      animation: animated ? false : { duration: 250 }, // 動くのは最初の1回だけ（読み直しのたびにぽよっと動かない）
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       layout: { padding: { top: 5, right: 3, left: 3 } },
       scales: {
@@ -70,6 +71,7 @@ function renderForecast(canvas, forecast, labels) {
     },
     plugins: [restBand],
   });
+  animated = true;
 }
 
 function profileHtml(type) {
