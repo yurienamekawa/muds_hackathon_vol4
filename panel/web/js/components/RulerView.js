@@ -109,15 +109,16 @@ const WHITE_EDGE = 20;
 const EDGE = "#c9dcc4";
 
 export function timeBoxes(hours) {
+  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は灰色にして崩れないように）
+  const byHour = new Map(hours.map((h) => [h.hour, h.mean]));
   const boxes = [];
-  for (let i = 0; i < hours.length; i += HOURS_PER_BOX) {
-    const part = hours.slice(i, i + HOURS_PER_BOX);
-    const means = part.map((h) => h.mean).filter((v) => v != null);
-    boxes.push({
-      from: part[0].hour,
-      to: part[part.length - 1].hour + 1,
-      mean: means.length ? Math.max(...means) : null,
-    });
+  for (let from = 0; from < 24; from += HOURS_PER_BOX) {
+    const means = [];
+    for (let h = from; h < from + HOURS_PER_BOX; h += 1) {
+      const v = byHour.get(h);
+      if (v != null) means.push(v);
+    }
+    boxes.push({ from, to: from + HOURS_PER_BOX, mean: means.length ? Math.max(...means) : null });
   }
   return boxes;
 }
