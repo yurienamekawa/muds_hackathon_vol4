@@ -43,7 +43,6 @@ a { color: inherit; }
   transform: rotate(-38deg); transform-origin: left center; }
 .lens__img { width: 96px; height: 96px; animation: float 2.4s ease-in-out infinite; }
 .lens__img.is-pop { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
-.lens__tag { position: absolute; left: -10px; top: -4px; padding: 0 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 800; }
 
 .pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 20px; border-radius: 999px;
   border: 2px solid var(--line); background: var(--card); font-weight: 700; text-decoration: none; cursor: pointer; }
