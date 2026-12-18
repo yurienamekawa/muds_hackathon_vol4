@@ -121,13 +121,16 @@
   tick();
   setInterval(tick, 10_000);
 
-  // ダウンロード（一番下に小さく）
+  // .app のダウンロード（一番下）
   const dl = $("[data-download]");
   if (DOWNLOAD_URL) {
     dl.href = DOWNLOAD_URL;
+    dl.target = "_blank";
+    dl.rel = "noopener";
   } else {
     dl.classList.add("is-disabled");
-    $("[data-download-meta]").textContent = "（準備中です）";
+    dl.setAttribute("aria-disabled", "true");
+    $("[data-download-meta]").textContent = "M1 以降の Mac 向け・zip は準備中です";
   }
 
   show(0);

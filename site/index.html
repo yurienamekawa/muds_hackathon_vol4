@@ -16,9 +16,11 @@
   <header class="head">
     <img class="head__icon" data-mimamorin alt="">
     <div>
+      <p class="head__catch">休むのだいじ！！</p>
       <h1 class="head__title">みまもりん<span class="head__tentative">（仮）</span>体験版</h1>
       <p class="head__lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる、Mac のメニューバーの相棒です。</p>
-      <p class="head__privacy">本物のアプリも、打った文字・画面・サイトの URL は取りません。</p>
+      <p class="head__privacy">本物のアプリも、打った文字・画面・サイトの URL は取りません。記録はあなたの Mac の中にだけ残ります。</p>
+      <p class="head__jump"><a href="#mac">Mac のメニューバーで試す ↓</a></p>
     </div>
   </header>
 
@@ -62,23 +64,30 @@
         </div>
       </div>
     </div>
-    <p class="demo__note">数字・グラフ・課題・予定はすべてダミーです。本物のアプリは、あなたの「普段」を1〜2日かけて覚えてからスコアを出します。</p>
+    <p class="demo__note">数字・グラフ・課題はすべてダミーです。本物のアプリは、あなたの「普段」を1〜2日かけて覚えてからスコアを出します。</p>
   </main>
 
-  <!-- Mac で使いたい人へ（小さく） -->
-  <footer class="foot">
-    <details class="foot__download">
-      <summary>Mac で使いたい人へ（ダウンロードと入れ方）</summary>
-      <p><a class="foot__link" data-download>fatigue-log-mac.zip をダウンロード</a> <span class="foot__meta" data-download-meta></span></p>
-      <ol>
-        <li>zip を開いて、<code>fatigue-log</code> を「アプリケーション」フォルダに入れて開く</li>
-        <li>「開発元を確認できません」と出たら、<strong>システム設定 → プライバシーとセキュリティ</strong> の下のほうの「このまま開く」を押す</li>
-        <li>「同意して始める」→ 記録を送るか選ぶ（送らなくても全部使えます）</li>
-        <li>「入力監視」の案内で「設定を開く」→ 一覧の <strong>fatigue-log をオン</strong></li>
-        <li>クラスルームの課題も出したいときは、アイコンを右クリック →「クラスルーム」→「クラスルームにログイン…」</li>
-      </ol>
+  <!-- 本物の Mac のメニューバーで試したい人へ（.app の体験モード） -->
+  <section id="mac" class="mac">
+    <h2 class="mac__title">Mac のメニューバーで試す</h2>
+    <p class="mac__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、本物のメニューバーにみまもりんが出ます。体験モードでは何も記録しません。</p>
+    <p class="mac__download">
+      <a class="mac__button" data-download>.app をダウンロード（zip）</a>
+      <span class="mac__meta" data-download-meta>M1 以降の Mac 向け</span>
+    </p>
+    <ol class="mac__steps">
+      <li><strong>入れる</strong><span>ダウンロードした zip をダブルクリックで開き、出てきた <code>fatigue-log</code> を「アプリケーション」フォルダに入れて開く</span></li>
+      <li><strong>「このまま開く」</strong><span>「開けません」と出たら「完了」→ <b>システム設定 → プライバシーとセキュリティ</b> の下のほうの「このまま開く」を押す</span></li>
+      <li><strong>「体験モードで見る」</strong><span>最初の画面で押すと、すぐメニューバーにみまもりんが出て、8秒ごとに変わります。左クリックでパネル</span></li>
+    </ol>
+    <details class="mac__real">
+      <summary>本気で使う人へ</summary>
+      <p>最初の画面で「同意して始める」→「入力監視」の案内で「設定を開く」→ 一覧の <b>fatigue-log をオン</b>。あとは放っておくだけです（最初の1〜2日は、あなたの「普段」を覚えています）。体験モードからは、右クリック →「記録を始める…」で切り替えられます。</p>
     </details>
-    <p class="foot__credit">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
+  </section>
+
+  <footer class="foot">
+    <p>みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
   </footer>
 
   <script src="js/demo.js"></script>

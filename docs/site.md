@@ -13,7 +13,7 @@ site/
   data/levels.json    段階ごとのスコア・理由・提案・課題・予定（scripts/make_site_levels.py で作る）
 ```
 - パネルは本物の `panel/web` を、体験モード（`?mock=1&trial=1&web=1`）で動かしている。`scripts/build_site.sh` が `_site/panel/` に入れるので、**パネルを直せば体験版にもそのまま反映される**
-- `web=1` のときだけ、今の段階を `/demo/now`（.app）ではなく、ページから受け取る。予定（ゼミ・授業など）も見せる
+- `web=1` のときだけ、今の段階を `/demo/now`（.app）ではなく、ページから受け取る（予定は .app と同じく出さない）
 - 段階ごとの言葉は .app の体験モード（`menubar/app.py` の `trial_panel_now`）と同じ関数で作る。
   `core/config.py` や `menubar/app.py` の言葉を変えたら `python -m scripts.make_site_levels` で作り直す（忘れると `tests/test_site_levels.py` が落ちる）
 
