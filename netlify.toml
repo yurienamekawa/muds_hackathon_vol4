@@ -8,3 +8,11 @@
   base = "site"
   command = "bash ../scripts/build_site.sh"
   publish = "../_site"
+
+# パネル（サイトの中の iframe）には「Powered by Netlify」のバッジを出さない。
+# Netlify はバッジをインラインのスクリプトで入れるので、パネルではインラインのスクリプトを許さないようにして止める
+# （パネルは自分のファイルのスクリプトしか使わない）。ページ右下のバッジはそのまま。
+[[headers]]
+  for = "/panel/*"
+  [headers.values]
+    Content-Security-Policy = "script-src 'self'"
