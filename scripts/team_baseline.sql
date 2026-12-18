@@ -36,8 +36,8 @@ base as (              -- 普段の基準：中央値と MAD（小さすぎる�
   from vals join med using (user_id, m) group by 1, 2, 3
 )
 ,
-who as (               -- キーが多くて、15分の区切りが20個以上ある人だけ（記録が少ない人は外す）
-  select user_id from blk2 group by 1 having count(*) >= 20
+who as (               -- 記録（キーの数）が多い上位3人だけ（チームの3人）
+  select user_id from public.key_presses group by 1 order by count(*) desc limit 3
 )
 select base.m as metric,
        count(*) as people,
