@@ -29,7 +29,8 @@ python3 -m http.server -d _site 8000     # → http://localhost:8000/
 
 1. <https://app.netlify.com/> にログイン →「Add new project」→「Import an existing project」→「GitHub」
 2. `muds_hackathon_vol4` を選ぶ（出てこなければ「Configure Netlify on GitHub」でこのリポジトリを許可する）
-3. Branch は `main`。Build command と Publish directory は `netlify.toml` から自動で入る（`bash scripts/build_site.sh`／`_site`）→「Deploy」
+3. Branch は `main`。Base directory・Build command・Publish directory は `netlify.toml` から自動で入る（`site`／`bash ../scripts/build_site.sh`／`../_site`）→「Deploy」
+   - base を `site` にしているのは、一番上の `requirements.txt`（Mac 専用の pyobjc が入っている）を Netlify が入れようとして失敗するのを避けるため。画面で Base directory を空にしたり変えたりしないでください
 4. 「Project configuration」→「Change project name」で短い名前にする（例：`mimamorin` → `https://mimamorin.netlify.app/`）
 
 これで main に入るたびに、自動で作り直される。
