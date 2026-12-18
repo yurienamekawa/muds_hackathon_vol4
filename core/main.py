@@ -76,7 +76,7 @@ def run() -> None:
     from core.logger.self_report import ask_anywhere
     from core.notify import slack as slack_notify
 
-    slack = slack_notify.from_config()        # .env に Slack の設定があれば、スマホにも聞く（docs/slack.md）
+    slack = slack_notify.from_config()        # Slack につないであれば、スマホにも聞く（docs/slack.md）
     prompter = SelfReportPrompter(db, is_active=lambda: recorder.active, ask=lambda: ask_anywhere(slack))
 
     try:

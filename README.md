@@ -68,7 +68,7 @@ python -m menubar.app
 答えたくないときはウィンドウを閉じる。放っておくと2分で閉じる（どちらも「反応なし」として残る）。
 一時停止中・スリープ中・3分以上操作していないときは出ない。
 
-- **スマホ（Slack）からも答えられる**：`.env` に Slack の設定を入れると、同じときに Slack の DM にも 0〜100 のボタンが届く。設定は [docs/slack.md](docs/slack.md)
+- **スマホ（Slack）からも答えられる**：メニューバーの「スマホ（Slack）につなぐ…」で自分の Slack をつなぐと、同じときに Slack の DM にも届き、スマホで PC と同じバーで答えられる。くわしくは [docs/slack.md](docs/slack.md)
 - 今すぐ1回試す：`python -m core.main ask`
 - 間隔を短くして試す：`.env` に `SELF_REPORT_INTERVAL_MIN=2`（試したら消す）
 

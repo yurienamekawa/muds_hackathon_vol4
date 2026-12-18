@@ -59,6 +59,22 @@ def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0)
         return None
 
 
+def call_slack(method: str, path: str, body: dict | None = None) -> tuple[bool, object]:
+    """Slack の API を呼ぶ。(成功したか, 返ってきた中身 か エラーの文)。"""
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(API + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            return True, json.loads(res.read() or b"null") or {}
+    except urllib.error.HTTPError as e:
+        try:
+            return False, json.loads(e.read())["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            return False, f"エラーになりました（{e.code}）"
+    except (urllib.error.URLError, OSError, ValueError):
+        return False, "記録の本体が動いていません。起動してからもう一度試してください"
+
+
 OFFLINE_HTML = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
 <h3>本体が動いていません</h3><p>ターミナルで <code>python -m core.main</code> を起動してください。</p></body></html>"""
 OFFLINE_HTML_APP = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
@@ -180,6 +196,8 @@ class MenubarApp(rumps.App):
         self.open_item = rumps.MenuItem("パネルを開く", callback=self.open_panel)
         self.report_item = rumps.MenuItem("今の疲れを申告", callback=self.self_report)
         self.pause_item = rumps.MenuItem("一時停止", callback=self.toggle_pause)
+        # スマホ（Slack）から自己申告に答える（docs/slack.md）。メンバーIDを入れて、Slack に届いた「つなぐ」を押す
+        self.slack_item = rumps.MenuItem("スマホ（Slack）につなぐ…", callback=self.slack_link)
         extra = []
         if login_item is not None:
             self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
@@ -197,7 +215,7 @@ class MenubarApp(rumps.App):
         if app_mode and schedule.can_login():
             self.calendar_item = rumps.MenuItem(self._calendar_title(), callback=self.calendar_login)
             extra.append(self.calendar_item)
-        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, *extra, None,
+        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, self.slack_item, *extra, None,
                      rumps.MenuItem("終了（記録も止める）" if app_mode else "終了", callback=self.quit)]
         self.recording = True
         self.popover: Popover | None = None
@@ -321,7 +339,7 @@ class MenubarApp(rumps.App):
         self.pause_item.title = "再開" if view["state"] == "paused" else "一時停止"
         # 本体が動いていないときは押せないようにする
         for item, cb in ((self.open_item, self.open_panel), (self.report_item, self.self_report),
-                         (self.pause_item, self.toggle_pause)):
+                         (self.pause_item, self.toggle_pause), (self.slack_item, self.slack_link)):
             item.set_callback(None if offline else cb)
         if self.google_item is not None and not self._google_busy:
             self.google_item.title = self._google_title()
@@ -348,6 +366,37 @@ class MenubarApp(rumps.App):
                        else "本体（python -m core.main）が新しいコードで動いているか確かめてください")
 
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
+
+    def slack_link(self, _sender) -> None:
+        """スマホ（Slack）につなぐ。メンバーIDを聞いて登録し、本人の Slack に「つなぐ」を送る。"""
+        ok, status = call_slack("GET", "/slack/status")
+        if not ok:
+            rumps.alert("スマホ（Slack）につなぐ", status)
+            return
+        if status.get("linked"):
+            again = rumps.alert("スマホ（Slack）につなぐ",
+                                f"つないであります（{status.get('slack_user_id')}）。自己申告は Slack の DM にも届きます。",
+                                ok="閉じる", cancel="つなぐのをやめる")
+            if again == 0:
+                ok, res = call_slack("POST", "/slack/unlink", {})
+                notify("スマホ（Slack）", "つなぐのをやめました" if ok else res)
+            return
+        window = rumps.Window(
+            title="スマホ（Slack）につなぐ",
+            message="自分の Slack のメンバーIDを貼ってください（U から始まる英数字）。\n"
+                    "Slack で自分のアイコン → プロフィール → ︙ → メンバーIDをコピー で出ます。",
+            default_text=status.get("slack_user_id") or "",
+            ok="つなぐ", cancel="やめる", dimensions=(260, 24),
+        )
+        res = window.run()
+        if not res.clicked:
+            return
+        ok, out = call_slack("POST", "/slack/link", {"slack_user_id": res.text.strip()})
+        if ok:
+            rumps.alert("スマホ（Slack）につなぐ",
+                        "Slack に「疲れログを、この Slack につなぎますか？」が届きます。\nスマホで「つなぐ」を押すと、つながります。")
+        else:
+            rumps.alert("スマホ（Slack）につなげませんでした", out)
 
     def toggle_pause(self, _sender) -> None:
         call("POST", "/recording/resume" if not self.recording else "/recording/pause")

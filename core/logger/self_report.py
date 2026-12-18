@@ -138,8 +138,11 @@ def ask_anywhere(slack=None, timeout_s: int | None = None,
         return pc_ask(timeout_s)
     try:
         prompt = slack.post_prompt()
-    except Exception:
-        log.warning("Slack に送れなかったので、PC だけで聞きます", exc_info=True)
+    except Exception as e:
+        if getattr(e, "quiet", False):          # Slack につないでいない、など
+            log.debug("Slack には送りません: %s", e)
+        else:
+            log.warning("Slack に送れなかったので、PC だけで聞きます（%s）", e)
         return pc_ask(timeout_s)
 
     cancel = threading.Event()

@@ -8,9 +8,12 @@
   <title>今の疲れ</title>
   <!--
     スマホで自己申告にバーで答えるページ（docs/slack.md）。PC の自己申告の画面（panel/web/self-report.html）と同じ見た目。
-    Slack の「バーで答える」から開く。リンクの # のあとに、PC が入れた次の値がつく（# のあとはサーバーに送られない）
-      k = この回の鍵（毎回ちがう）、u = Supabase の URL、a = Supabase の公開キー（anon）、e = 締め切り（ミリ秒）
-    答えると Supabase の submit_mobile_answer に置き、PC がそれを受け取って記録する。置いたら Slack のアプリに戻る
+    Slack の DM のボタンから開く。リンクの # のあとに、Supabase（supabase/functions/slack-prompt）が入れた値がつく
+    （# のあとはこのページのサーバーには送られない）
+      u = Supabase の URL、a = Supabase の公開キー（anon）
+      「バーで答える」：k = この回の鍵（毎回ちがう）、e = 締め切り（ミリ秒）
+        答えると submit_mobile_answer に置き、PC がそれを受け取って記録する。置いたら Slack のアプリに戻る
+      「つなぐ」：c = つなぐ鍵。confirm_slack_link で、この Slack と Mac をつなぐ
     このフォルダ（mobile/）を、そのまま Netlify などに置く。ファイルはこれ1つだけ
   -->
   <style>
@@ -49,41 +52,71 @@
       box-shadow: 0 4px 10px #214c3f2b; cursor: pointer;
     }
     button:disabled { background: #e7e2d6; color: #847f73; box-shadow: none; cursor: default; }
+    .skip { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--sub);
+      font: inherit; font-size: 14px; text-decoration: underline; padding: 8px; cursor: pointer; box-shadow: none; height: auto; }
     .back { display: flex; align-items: center; justify-content: center; width: fit-content; text-decoration: none; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   </style>
 </head>
 <body>
   <main>
-    <h1>今の疲れ度合い</h1>
-    <p class="sub">0 = まったく疲れていない<br>100 = これ以上ないほど疲れている</p>
-    <input type="range" min="0" max="100" step="1" value="0"
-           aria-label="今の疲れ度合い（0〜100）" aria-valuetext="未回答" aria-describedby="hint">
-    <div class="scale"><span>0</span><span>100</span></div>
+    <section id="answer">
+      <h1>今の疲れ度合い</h1>
+      <p class="sub">0 = まったく疲れていない<br>100 = これ以上ないほど疲れている</p>
+      <input type="range" min="0" max="100" step="1" value="0"
+             aria-label="今の疲れ度合い（0〜100）" aria-valuetext="未回答" aria-describedby="hint">
+      <div class="scale"><span>0</span><span>100</span></div>
+    </section>
+    <section id="link" hidden>
+      <h1>疲れログを Slack につなぐ</h1>
+      <p class="sub">つなぐと、自己申告がこの Slack の DM にも届きます</p>
+    </section>
     <p id="hint" role="status">つまみを動かして、今の状態を選んでください</p>
     <button type="button" id="send" disabled>記録する</button>
+    <button type="button" id="skip" class="skip">今は答えない</button>
     <a class="back" id="back" href="slack://open" hidden>Slack に戻る</a>
   </main>
   <script>
     const SLACK = "slack://open";
     const p = new URLSearchParams(location.hash.slice(1));
-    const key = p.get("k"), url = (p.get("u") || "").replace(/\/+$/, ""), anon = p.get("a");
+    const url = (p.get("u") || "").replace(/\/+$/, ""), anon = p.get("a");
+    const key = p.get("k"), linkToken = p.get("c");
     const expires = Number(p.get("e")) || 0;
 
     const range = document.querySelector("input");
     const send = document.getElementById("send");
+    const skip = document.getElementById("skip");
     const hint = document.getElementById("hint");
     const back = document.getElementById("back");
 
     function finish(message) {
       hint.textContent = message;
       range.disabled = true;
-      send.hidden = true;
+      send.hidden = skip.hidden = true;
       back.hidden = false;
     }
 
-    if (!key || !/^https:\/\//.test(url) || !anon) {
+    async function rpc(name, args) {
+      const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
+        body: JSON.stringify(args),
+      });
+      if (!res.ok) throw new Error(res.status);
+      return res.json();
+    }
+
+    const valid = /^https:\/\//.test(url) && anon && (key || linkToken);
+    if (!valid) {
       finish("リンクが正しくありません。Slack のメッセージからもう一度開いてください");
+    } else if (linkToken) {
+      // 「つなぐ」
+      document.getElementById("answer").hidden = true;
+      document.getElementById("link").hidden = false;
+      hint.textContent = "";
+      send.textContent = "つなぐ";
+      send.disabled = false;
+      skip.hidden = true;
     } else if (expires && Date.now() > expires) {
       finish("この申告はもう締め切りました");
     }
@@ -114,28 +147,43 @@
       if (!range.disabled && range.hasPointerCapture(e.pointerId)) moveTo(e.clientX);
     });
 
-    send.addEventListener("click", async () => {
+    async function answer(fatigue) {
       if (expires && Date.now() > expires) {
         finish("この申告はもう締め切りました（記録していません）");
         return;
       }
-      send.disabled = range.disabled = true;
+      send.disabled = range.disabled = skip.disabled = true;
       hint.textContent = "記録しています…";
       try {
-        const res = await fetch(`${url}/rest/v1/rpc/submit_mobile_answer`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
-          body: JSON.stringify({ p_key: key, p_fatigue: range.valueAsNumber }),
-        });
-        if (!res.ok) throw new Error(res.status);
-        const placed = await res.json();
-        finish(placed ? "記録しました。Slack に戻ります" : "この回はもう答えてあります");
+        const placed = await rpc("submit_mobile_answer", { p_key: key, p_fatigue: fatigue });
+        if (!placed) {
+          finish("この申告は、もう答えてあるか締め切られています");
+          return;
+        }
+        finish(fatigue === null ? "今回は答えないことにしました。Slack に戻ります" : "記録しました。Slack に戻ります");
         setTimeout(() => { location.href = SLACK; }, 900);   // タブは閉じられないので、Slack のアプリに戻す
       } catch {
         hint.textContent = "保存できませんでした。電波を確かめて、もう一度押してください";
-        send.disabled = range.disabled = false;
+        send.disabled = range.disabled = skip.disabled = false;
       }
-    });
+    }
+
+    async function link() {
+      send.disabled = true;
+      hint.textContent = "つないでいます…";
+      try {
+        const ok = await rpc("confirm_slack_link", { p_token: linkToken });
+        finish(ok ? "つなぎました。次の自己申告から、Slack にも届きます"
+                  : "このリンクはもう使えません。Mac でもう一度「つなぐ」をやり直してください");
+        if (ok) setTimeout(() => { location.href = SLACK; }, 1500);
+      } catch {
+        hint.textContent = "つなげませんでした。電波を確かめて、もう一度押してください";
+        send.disabled = false;
+      }
+    }
+
+    send.addEventListener("click", () => linkToken ? link() : answer(range.valueAsNumber));
+    skip.addEventListener("click", () => answer(null));
   </script>
 </body>
 </html>

@@ -1,176 +1,64 @@
-"""Slack の DM で自己申告を聞く（スマホから答えられるようにする）。設定は docs/slack.md。
+"""スマホ（Slack）から自己申告に答える：Mac 側（docs/slack.md）。
 
-- 自分あての DM に「今の疲れ度合いは？」と 0〜100（10きざみ）のボタンを送る。スマホに通知が届く
-- ボタンの押下は Socket Mode で受け取る（Mac から Slack へつなぎに行くだけなので、公開 URL やサーバーはいらない）
-- 押したら、そのメッセージを「記録しました：60」に書き換えてボタンを消す
-- SLACK_BAR_URL があれば、ボタンの代わりに「バーで答える」を出す。押すとスマホのブラウザで PC と同じバーのページ
-  （mobile/index.html）が開き、答えは Supabase の mobile_answers を通して届く（PC が数秒おきに見に行く）
-- PC のウィンドウで先に答えた・時間切れ、のときも、メッセージを書き換えてボタンを消す
+- Slack に送るのは Supabase の Edge Function（supabase/functions/slack-prompt）。Slack の鍵はそちらにだけ置き、Mac には置かない
+- Mac は、自分の Supabase のログインで Edge Function に「聞いて」と頼む → DM に「バーで答える」リンクが届く
+- スマホのバーのページ（mobile/index.html）が答えを Supabase に置き、Mac が数秒おきに受け取りに行く
+  （受け取れるのは、頼んだ本人のログインだけ）
+- 自分の Slack のメンバーIDを登録して（メニューバーの「スマホ（Slack）につなぐ…」か、下のコマンド）、
+  本人の Slack に届いた「つなぐ」を押すまでは、PC だけで聞く
 
-Slack アプリは1人1つ作る。Socket Mode は、同じアプリにつないでいる Mac が複数あると、
-押したボタンをどれか1台にしか届けないため（2人で共有すると、自分の申告が相手の Mac に届くことがある）。
-
-試すとき:
-    python -m core.notify.slack       自分あてに1回送って、押すのを待つ（DB には保存しない）
+使い方（ターミナルから）:
+    python -m core.notify.slack link U01ABCDEF   自分の Slack のメンバーIDを登録する（Slack に「つなぐ」が届く）
+    python -m core.notify.slack status           つないであるか
+    python -m core.notify.slack unlink           つなぐのをやめる
+    python -m core.notify.slack test             自分あてに1回送って、答えるのを待つ（記録には保存しない）
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
-import urllib.parse
+import time
+import urllib.error
 import urllib.request
-import uuid
-from datetime import datetime
-from typing import Callable
+from typing import Any, Callable
 
 from core import config
 
 log = logging.getLogger(__name__)
 
-ACTION_PREFIX = "self_report"
-CHOICES = list(range(0, 101, 10))
-SKIP = "skip"          # 「今は答えない」
-DETAIL = "detail"      # 「細かく入力」（0〜100 を1きざみで入れる小窓を開く）
-MODAL_ID = "self_report_modal"
+FUNCTION = "slack-prompt"
+SLACK_ID_RE = re.compile(r"^[UW][A-Z0-9]{2,}$")
+
+MESSAGES = {
+    "not_linked": "Slack にはまだつないでいません",
+    "too_often": "少し前に送ったばかりです。1分ほど待ってください",
+    "bad_slack_user_id": "メンバーIDの形がちがいます（U から始まる英数字）",
+    "slack_user_not_found": "その Slack のメンバーが見つかりません。チームの Slack のメンバーIDか確かめてください",
+    "not_configured": "Supabase の Slack の設定（SLACK_BOT_TOKEN・BAR_URL）がまだです",
+    "unauthorized": "Supabase にログインできていません",
+}
 
 
-# ----------------------------------------------------------------------
-# メッセージの中身（Slack に頼らず作れるので、テストしやすい）
-# ----------------------------------------------------------------------
-def _hm(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000).strftime("%H:%M")
+class SlackError(RuntimeError):
+    """Slack（Edge Function）に頼めなかった。quiet なら、ログを大きく出さない（つないでいないだけ、など）。"""
+
+    def __init__(self, message: str, code: str = "", quiet: bool = False) -> None:
+        super().__init__(message)
+        self.code = code
+        self.quiet = quiet
 
 
-def prompt_blocks(prompt_id: str) -> list[dict]:
-    """0〜100 のボタンを並べたメッセージ。スマホで押しやすいように 0〜50 と 60〜100 の2段に分ける。"""
-    def button(v: int) -> dict:
-        return {
-            "type": "button",
-            "text": {"type": "plain_text", "text": str(v)},
-            "value": f"{prompt_id}:{v}",
-            "action_id": f"{ACTION_PREFIX}_{v}",
-        }
-
-    return [
-        {"type": "section", "text": {"type": "mrkdwn", "text": "*今の疲れ度合いは？*\n0 = まったく疲れていない　100 = これ以上ないほど疲れている"}},
-        {"type": "actions", "block_id": "row1", "elements": [button(v) for v in CHOICES if v <= 50]},
-        {"type": "actions", "block_id": "row2", "elements": [button(v) for v in CHOICES if v > 50]},
-        {"type": "actions", "block_id": "row3", "elements": [
-            {
-                "type": "button",
-                "text": {"type": "plain_text", "text": "細かく入力"},
-                "value": f"{prompt_id}:{DETAIL}",
-                "action_id": f"{ACTION_PREFIX}_{DETAIL}",
-            },
-            {
-                "type": "button",
-                "text": {"type": "plain_text", "text": "今は答えない"},
-                "value": f"{prompt_id}:{SKIP}",
-                "action_id": f"{ACTION_PREFIX}_{SKIP}",
-            },
-        ]},
-    ]
-
-
-def modal_view(prompt_id: str) -> dict:
-    """「細かく入力」で開く小窓。0〜100 の数字を1きざみで入れる（Slack にはバーがないため）。"""
-    return {
-        "type": "modal",
-        "callback_id": MODAL_ID,
-        "private_metadata": prompt_id,
-        "title": {"type": "plain_text", "text": "今の疲れ度合い"},
-        "submit": {"type": "plain_text", "text": "答える"},
-        "close": {"type": "plain_text", "text": "やめる"},
-        "blocks": [{
-            "type": "input",
-            "block_id": "fatigue",
-            "label": {"type": "plain_text", "text": "0〜100 で入れてください"},
-            "hint": {"type": "plain_text", "text": "0 = まったく疲れていない　100 = これ以上ないほど疲れている"},
-            "element": {
-                "type": "number_input",
-                "action_id": "value",
-                "is_decimal_allowed": False,
-                "min_value": "0",
-                "max_value": "100",
-            },
-        }],
-    }
-
-
-def read_modal(view: dict) -> tuple[str, int] | None:
-    """小窓で答えた (prompt_id, 0〜100)。読めなければ None。"""
-    try:
-        raw = view["state"]["values"]["fatigue"]["value"]["value"]
-        fatigue = int(raw)
-    except (KeyError, TypeError, ValueError):
-        return None
-    prompt_id = view.get("private_metadata") or ""
-    return (prompt_id, fatigue) if prompt_id and 0 <= fatigue <= 100 else None
-
-
-def bar_link(bar_url: str, key: str, supabase_url: str, anon_key: str, expires_ms: int) -> str:
-    """バーのページへのリンク。値は # のあとに入れる（ページのサーバーには送られない）。"""
-    frag = urllib.parse.urlencode({"k": key, "u": supabase_url, "a": anon_key, "e": expires_ms})
-    return f"{bar_url.split('#')[0]}#{frag}"
-
-
-def bar_blocks(prompt_id: str, link: str) -> list[dict]:
-    """「バーで答える」を出すメッセージ（スマホのブラウザで PC と同じバーを開く）。"""
-    return [
-        {"type": "section", "text": {"type": "mrkdwn", "text": "*今の疲れ度合いは？*\nボタンを押すと、PC と同じバーが開きます"}},
-        {"type": "actions", "block_id": "bar", "elements": [
-            {
-                "type": "button",
-                "text": {"type": "plain_text", "text": "バーで答える"},
-                "style": "primary",
-                "url": link,
-                "action_id": "bar_open",          # 押してもここでは何もしない（答えは Supabase から届く）
-            },
-            {
-                "type": "button",
-                "text": {"type": "plain_text", "text": "今は答えない"},
-                "value": f"{prompt_id}:{SKIP}",
-                "action_id": f"{ACTION_PREFIX}_{SKIP}",
-            },
-        ]},
-    ]
-
-
-def done_blocks(text: str) -> list[dict]:
-    """答えたあと・締め切ったあと（ボタンを消す）。"""
-    return [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
-
-
-def parse_value(value: str) -> tuple[str, int | None] | None:
-    """ボタンの value（"<prompt_id>:<値>"）を読む。(prompt_id, 0〜100 か None＝答えない)。読めなければ None。"""
-    prompt_id, sep, v = (value or "").rpartition(":")
-    if not sep or not prompt_id:
-        return None
-    if v in (SKIP, DETAIL):
-        return prompt_id, None
-    try:
-        fatigue = int(v)
-    except ValueError:
-        return None
-    return (prompt_id, fatigue) if 0 <= fatigue <= 100 else None
-
-
-# ----------------------------------------------------------------------
-# 1回分の問い
-# ----------------------------------------------------------------------
 class Prompt:
     """1回の問い。PC と Slack のどちらか先に答えたほうだけを受け付ける。"""
 
-    def __init__(self, prompt_id: str, prompt_ms: int) -> None:
-        self.id = prompt_id
+    def __init__(self, key: str, prompt_ms: int) -> None:
+        self.key = key
         self.prompt_ms = prompt_ms
-        self.channel: str | None = None
-        self.ts: str | None = None
         self.fatigue: int | None = None
         self.source: str | None = None      # "slack" / "pc" / "skip"（答えない）
-        self.key: str | None = None         # バーのページの鍵（バーで聞くときだけ）
         self._lock = threading.Lock()
         self._done = threading.Event()
 
@@ -192,262 +80,202 @@ class Prompt:
         return self._done.is_set()
 
 
-# ----------------------------------------------------------------------
-# Slack とのやりとり
-# ----------------------------------------------------------------------
-class SlackAsker:
-    """DM にボタンを送り、押されたら Prompt に答えを入れる。
+class SupabaseCalls:
+    """自分の Supabase のログインで、Edge Function と RPC を呼ぶ。"""
 
-    web：slack_sdk の WebClient（テストではまねたものを渡す）
+    def __init__(self, url: str | None = None, anon_key: str | None = None) -> None:
+        self.url = (url or config.SUPABASE_URL).rstrip("/")
+        self.anon_key = anon_key or config.SUPABASE_ANON_KEY
+        self._client = None
+        self._token: str | None = None
+        self._expires_at = 0.0
+        self._lock = threading.Lock()
+
+    def token(self) -> str:
+        """ログインの鍵。切れそうなときだけログインし直す（記録の送信と同じログイン情報を使う）。"""
+        from core.sync import auth
+
+        with self._lock:
+            if self._token is None or time.time() > self._expires_at - 120:
+                if self._client is None:
+                    self._client = auth.create_client()
+                auth.sign_in(self._client)
+                session = self._client.auth.get_session()
+                self._token = session.access_token
+                self._expires_at = float(getattr(session, "expires_at", 0) or time.time() + 600)
+            return self._token
+
+    def _post(self, path: str, body: dict) -> Any:
+        req = urllib.request.Request(
+            f"{self.url}{path}", data=json.dumps(body).encode(), method="POST",
+            headers={"Content-Type": "application/json", "apikey": self.anon_key,
+                     "Authorization": f"Bearer {self.token()}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as res:
+                return json.loads(res.read() or b"null")
+        except urllib.error.HTTPError as e:
+            try:
+                code = json.loads(e.read() or b"{}").get("error", "")
+            except (ValueError, AttributeError):
+                code = ""
+            raise SlackError(MESSAGES.get(code, f"Supabase がエラーを返しました（{e.code} {code}）"),
+                             code=code, quiet=code in ("not_linked", "too_often")) from e
+
+    def function(self, action: str, **body) -> dict:
+        return self._post(f"/functions/v1/{FUNCTION}", {"action": action, **body}) or {}
+
+    def rpc(self, name: str, **args) -> Any:
+        return self._post(f"/rest/v1/rpc/{name}", args)
+
+
+class SlackAsker:
+    """Slack の DM に「バーで答える」を送り、スマホの答えを Supabase から受け取る。
+
+    calls：SupabaseCalls（テストではまねたものを渡す）
     """
 
-    def __init__(self, bot_token: str, app_token: str, user_id: str, web=None,
-                 clock: Callable[[], int] | None = None, bar_url: str = "",
-                 supabase_url: str = "", anon_key: str = "",
-                 take_answer: Callable[[str], int | None] | None = None,
-                 poll_s: float | None = None) -> None:
+    def __init__(self, calls=None, clock: Callable[[], int] | None = None, poll_s: float | None = None) -> None:
         from core.storage.db import now_ms
 
-        self.bar_url = bar_url
-        self.supabase_url = supabase_url.rstrip("/")
-        self.anon_key = anon_key
-        self.take_answer = take_answer or self._take_from_supabase
-        self.poll_s = config.SLACK_BAR_POLL_S if poll_s is None else poll_s
-        self.bot_token = bot_token
-        self.app_token = app_token
-        self.user_id = user_id
+        self.calls = calls or SupabaseCalls()
         self.clock = clock or now_ms
-        if web is None:
-            from slack_sdk import WebClient
-            web = WebClient(token=bot_token)
-        self.web = web
-        self._socket = None
-        self._channel: str | None = None
+        self.poll_s = config.SLACK_BAR_POLL_S if poll_s is None else poll_s
         self._pending: dict[str, Prompt] = {}
         self._lock = threading.Lock()
 
     # --- つなぐ -------------------------------------------------------
-    def start(self) -> None:
-        """ボタンの押下を受け取り始める（裏のスレッドで動き、切れたら自動でつなぎ直す）。"""
-        from slack_sdk.socket_mode import SocketModeClient
+    def link(self, slack_user_id: str) -> None:
+        slack_user_id = (slack_user_id or "").strip().upper()
+        if not SLACK_ID_RE.match(slack_user_id):
+            raise SlackError(MESSAGES["bad_slack_user_id"], code="bad_slack_user_id")
+        self.calls.function("link", slack_user_id=slack_user_id)
 
-        self._socket = SocketModeClient(app_token=self.app_token, web_client=self.web)
-        self._socket.socket_mode_request_listeners.append(self._on_request)
-        self._socket.connect()
-        log.info("Slack：つなぎました。自己申告をスマホにも送ります")
+    def status(self) -> dict:
+        return self.calls.function("status")
 
-    def stop(self) -> None:
-        if self._socket is not None:
-            try:
-                self._socket.close()
-            except Exception:
-                log.debug("Slack を閉じるときのエラー", exc_info=True)
-            self._socket = None
-
-    def _dm_channel(self) -> str:
-        if self._channel is None:
-            res = self.web.conversations_open(users=self.user_id)
-            self._channel = res["channel"]["id"]
-        return self._channel
+    def unlink(self) -> None:
+        self.calls.function("unlink")
 
     # --- 聞く ---------------------------------------------------------
     def post_prompt(self, prompt_ms: int | None = None) -> Prompt:
-        """DM にボタンを送る。送れなければ例外（呼んだ側は PC だけで聞く）。"""
-        prompt = Prompt(uuid.uuid4().hex[:12], prompt_ms if prompt_ms is not None else self.clock())
-        if self.bar_url:
-            prompt.key = str(uuid.uuid4())          # 推測できない鍵。これを知っている人だけが答えを置ける・読める
-            expires_ms = self.clock() + int(config.SLACK_TIMEOUT_MIN * 60_000)
-            link = bar_link(self.bar_url, prompt.key, self.supabase_url, self.anon_key, expires_ms)
-            blocks = bar_blocks(prompt.id, link)
-        else:
-            blocks = prompt_blocks(prompt.id)
-        res = self.web.chat_postMessage(
-            channel=self._dm_channel(),
-            text="今の疲れ度合いは？（0〜100）",          # スマホの通知に出る文
-            blocks=blocks,
-        )
-        prompt.channel = res["channel"]
-        prompt.ts = res["ts"]
+        """DM に送る。送れなければ SlackError など（呼んだ側は PC だけで聞く）。"""
+        res = self.calls.function("ask", timeout_min=config.SLACK_TIMEOUT_MIN)
+        key = res.get("key")
+        if not key:
+            raise SlackError("Supabase から鍵が返ってきませんでした")
+        prompt = Prompt(key, prompt_ms if prompt_ms is not None else self.clock())
         with self._lock:
-            self._pending[prompt.id] = prompt
-        if prompt.key:
-            threading.Thread(target=self._poll, args=(prompt,), name="slack-bar", daemon=True).start()
+            self._pending[key] = prompt
+        threading.Thread(target=self._poll, args=(prompt,), name="slack-poll", daemon=True).start()
         return prompt
 
-    # --- バーのページの答え（Supabase）--------------------------------------
     def _poll(self, prompt: Prompt) -> None:
-        """締め切るまで、スマホの答えが Supabase に届いたかを数秒おきに見る。"""
+        """締め切るまで、スマホの答えが届いたかを数秒おきに見る。"""
         while not prompt.done:
             with self._lock:
-                if prompt.id not in self._pending:
+                if prompt.key not in self._pending:
                     return
             try:
-                value = self.take_answer(prompt.key)
+                got = self.calls.rpc("take_mobile_answer", p_key=prompt.key)
             except Exception as e:
                 log.debug("スマホの答えを見に行けませんでした（次の回にもう一度）: %s", e)
-                value = None
-            if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
-                prompt.answer(value, "slack")
-                return
+                got = None
+            if isinstance(got, dict):
+                if got.get("skipped") is True:
+                    prompt.answer(None, "skip")
+                    return
+                value = got.get("fatigue")
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
+                    prompt.answer(value, "slack")
+                    return
             prompt.wait(self.poll_s)
 
-    def _take_from_supabase(self, key: str) -> int | None:
-        req = urllib.request.Request(
-            f"{self.supabase_url}/rest/v1/rpc/take_mobile_answer",
-            data=json.dumps({"p_key": key}).encode(),
-            headers={"Content-Type": "application/json", "apikey": self.anon_key,
-                     "Authorization": f"Bearer {self.anon_key}"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=10) as res:
-            return json.loads(res.read() or b"null")
-
     def finish(self, prompt: Prompt) -> None:
-        """問いを締め切り、メッセージを書き換えてボタンを消す。"""
+        """問いを締め切り、DM を「記録しました」などに書き換える。"""
         with self._lock:
-            self._pending.pop(prompt.id, None)
-        if prompt.source == "slack":
-            text = f"✅ 記録しました：*{prompt.fatigue}*（{_hm(prompt.prompt_ms)} の申告）"
-        elif prompt.source == "pc":
-            text = f"💻 PC で答えました：*{prompt.fatigue}*（{_hm(prompt.prompt_ms)} の申告）"
-        elif prompt.source == "skip":
-            text = f"今回は答えませんでした（{_hm(prompt.prompt_ms)} の申告）"
-        else:
-            text = f"⌛ 時間切れで締め切りました（{_hm(prompt.prompt_ms)} の申告）"
-        self._update(prompt.channel, prompt.ts, text)
-
-    def _update(self, channel: str | None, ts: str | None, text: str) -> None:
-        if not channel or not ts:
-            return
+            self._pending.pop(prompt.key, None)
+        result = prompt.source or "timeout"
         try:
-            self.web.chat_update(channel=channel, ts=ts, text=text, blocks=done_blocks(text))
+            self.calls.function("finish", key=prompt.key, result=result,
+                                fatigue=prompt.fatigue if result == "pc" else None)
         except Exception:
             log.warning("Slack のメッセージを書き換えられませんでした", exc_info=True)
 
-    # --- 押されたとき ---------------------------------------------------
-    def _on_request(self, client, req) -> None:
-        from slack_sdk.socket_mode.response import SocketModeResponse
-
-        # まず受け取ったことを返す（3秒以内に返さないと、スマホにエラーが出る）
-        client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
-        if req.type != "interactive":
-            return
-        try:
-            if req.payload.get("type") == "view_submission":
-                self.handle_modal(req.payload)
-            else:
-                self.handle_action(req.payload)
-        except Exception:
-            log.exception("Slack のボタンを処理できませんでした")
-
-    def handle_action(self, payload: dict) -> int | None | str:
-        """ボタンの押下を1つ処理する。受け付けた値（答えないは None）を返す。受け付けなかったら "ignored"。"""
-        if payload.get("type") != "block_actions":
-            return "ignored"
-        if (payload.get("user") or {}).get("id") != self.user_id:
-            log.warning("自分以外の人のボタンの押下が届きました（Slack アプリを2人で共有していませんか）")
-            return "ignored"
-        for action in payload.get("actions") or []:
-            if not str(action.get("action_id", "")).startswith(ACTION_PREFIX):
-                continue
-            parsed = parse_value(action.get("value", ""))
-            if parsed is None:
-                continue
-            prompt_id, fatigue = parsed
-            if action.get("value", "").endswith(f":{DETAIL}"):
-                return self._open_modal(payload, prompt_id)
-            with self._lock:
-                prompt = self._pending.get(prompt_id)
-            channel = (payload.get("channel") or {}).get("id")
-            ts = (payload.get("message") or {}).get("ts") or (payload.get("container") or {}).get("message_ts")
-            if prompt is None:
-                # アプリを起動し直した・もう締め切った問い
-                self._update(channel, ts, "⌛ この申告はもう締め切りました（記録していません）")
-                return "ignored"
-            if prompt.answer(fatigue, "slack" if fatigue is not None else "skip"):
-                return fatigue
-            return "ignored"
-        return "ignored"
-
-
-    def _open_modal(self, payload: dict, prompt_id: str) -> str:
-        """「細かく入力」：数字を入れる小窓を開く。答えは handle_modal で受け取る。"""
+    def stop(self) -> None:
         with self._lock:
-            open_ = prompt_id in self._pending
-        if not open_:
-            channel = (payload.get("channel") or {}).get("id")
-            ts = (payload.get("message") or {}).get("ts")
-            self._update(channel, ts, "⌛ この申告はもう締め切りました（記録していません）")
-            return "ignored"
-        self.web.views_open(trigger_id=payload["trigger_id"], view=modal_view(prompt_id))
-        return "modal"
-
-    def handle_modal(self, payload: dict) -> int | str:
-        """小窓の「答える」。受け付けた値を返す。受け付けなかったら "ignored"。"""
-        if (payload.get("user") or {}).get("id") != self.user_id:
-            return "ignored"
-        view = payload.get("view") or {}
-        if view.get("callback_id") != MODAL_ID:
-            return "ignored"
-        parsed = read_modal(view)
-        if parsed is None:
-            return "ignored"
-        prompt_id, fatigue = parsed
-        with self._lock:
-            prompt = self._pending.get(prompt_id)
-        if prompt is not None and prompt.answer(fatigue, "slack"):
-            return fatigue
-        return "ignored"
+            self._pending.clear()
 
 
 _asker: SlackAsker | None = None
 _asker_lock = threading.Lock()
 
 
-def from_config(start: bool = True) -> SlackAsker | None:
-    """.env に Slack の設定があれば、つないだ SlackAsker を返す（1つのプログラムで1つだけ）。なければ None。"""
+def unavailable_reason() -> str | None:
+    """この Mac で Slack を使えないなら、その理由。使えるなら None。"""
+    if config.SLACK_OFF:
+        return ".env で SLACK=off になっています"
+    if not config.SYNC_ENABLED:
+        return "Supabase に送らない設定なので、Slack も使えません"
+    if not config.SUPABASE_URL or not config.SUPABASE_ANON_KEY:
+        return "SUPABASE_URL・SUPABASE_ANON_KEY が空です"
+    return None
+
+
+def from_config() -> SlackAsker | None:
+    """Slack を使える Mac なら SlackAsker を返す（1つのプログラムで1つだけ）。使えなければ None。
+    つないでいなくても返す（あとからつないだら、起動し直さずに届くように）。"""
     global _asker
-    if not config.SLACK_ENABLED:
+    if unavailable_reason() is not None:
         return None
     with _asker_lock:
         if _asker is None:
-            try:
-                bar_url = config.SLACK_BAR_URL
-                if bar_url and not (config.SUPABASE_URL and config.SUPABASE_ANON_KEY):
-                    log.warning("SLACK_BAR_URL を使うには SUPABASE_URL・SUPABASE_ANON_KEY も要ります。10きざみのボタンで聞きます")
-                    bar_url = ""
-                asker = SlackAsker(config.SLACK_BOT_TOKEN, config.SLACK_APP_TOKEN, config.SLACK_USER_ID,
-                                   bar_url=bar_url, supabase_url=config.SUPABASE_URL,
-                                   anon_key=config.SUPABASE_ANON_KEY)
-                if start:
-                    asker.start()
-            except ImportError:
-                log.warning("slack_sdk が入っていません（pip install -r requirements.txt）。PC だけで聞きます")
-                return None
-            except Exception:
-                log.warning("Slack につなげませんでした。PC だけで聞きます", exc_info=True)
-                return None
-            _asker = asker
+            _asker = SlackAsker()
         return _asker
 
 
-def _try() -> None:
-    """自分あてに1回送って、押されるのを待つ（DB には保存しない）。"""
+def _main() -> None:
+    import argparse
     import sys
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    if not config.SLACK_ENABLED:
-        sys.exit(".env に SLACK_BOT_TOKEN・SLACK_APP_TOKEN・SLACK_USER_ID を入れてください（docs/slack.md）")
+    for name in ("httpx", "httpcore", "hpack"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    parser = argparse.ArgumentParser(description="スマホ（Slack）から自己申告に答える")
+    parser.add_argument("command", choices=["link", "status", "unlink", "test"])
+    parser.add_argument("slack_user_id", nargs="?", help="link のとき：自分の Slack のメンバーID（U から始まる）")
+    args = parser.parse_args()
+
+    reason = unavailable_reason()
+    if reason:
+        sys.exit(f"Slack は使えません：{reason}")
     asker = from_config()
-    if asker is None:
-        sys.exit("Slack につなげませんでした（上のメッセージを見てください）")
-    prompt = asker.post_prompt()
-    print("Slack に送りました。スマホでボタンを押してください（2分待ちます）")
-    prompt.wait(120)
-    asker.finish(prompt)
-    print(f"受け取った値: {prompt.fatigue}（{prompt.source or '時間切れ'}）")
-    asker.stop()
+    try:
+        if args.command == "link":
+            if not args.slack_user_id:
+                sys.exit("メンバーIDを入れてください：python -m core.notify.slack link U01ABCDEF")
+            asker.link(args.slack_user_id)
+            print("Slack に「疲れログを、この Slack につなぎますか？」が届きます。スマホで「つなぐ」を押してください")
+        elif args.command == "status":
+            s = asker.status()
+            if s.get("linked"):
+                print(f"つないであります（{s.get('slack_user_id')}）")
+            elif s.get("pending"):
+                print(f"{s.get('slack_user_id')} に「つなぐ」を送ってあります。Slack で押すとつながります")
+            else:
+                print("まだつないでいません：python -m core.notify.slack link <メンバーID>")
+        elif args.command == "unlink":
+            asker.unlink()
+            print("つなぐのをやめました。これからは PC だけで聞きます")
+        else:
+            prompt = asker.post_prompt()
+            print("Slack に送りました。スマホで「バーで答える」から答えてください（2分待ちます。記録には保存しません）")
+            prompt.wait(120)
+            asker.finish(prompt)
+            print(f"受け取った値: {prompt.fatigue}（{prompt.source or '時間切れ'}）")
+    except SlackError as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":
-    _try()
+    _main()

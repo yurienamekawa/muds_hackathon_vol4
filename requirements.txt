@@ -20,9 +20,6 @@ numpy==2.5.5
 google-api-python-client==2.204.1
 google-auth-oauthlib==1.5.0
 
-# スマホ（Slack）から自己申告に答える
-slack_sdk==3.53.0
-
 # API
 fastapi==0.168.0
 uvicorn==0.56.0
