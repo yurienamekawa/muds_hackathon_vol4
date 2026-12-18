@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>みまもりん（仮）体験版</title>
+  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。メニューバー風の画面でキャラクターが数秒ごとに元気から限界まで5段階で変わり、横のパネルも仮のデータで動く。段階を押して移ったり一時停止したりできる。一番下に Mac 版のダウンロードと入れ方が小さくある。">
+  <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん（仮）」の体験版。ブラウザだけで、仮のデータで触れます。">
+  <link rel="icon" href="img/calm.svg">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <!-- 体験版であることを、いつも見える場所に出しておく -->
+  <p class="notice">これは<strong>体験版</strong>です。ダミーデータで動いていて、<strong>何も記録していません</strong>。</p>
+
+  <header class="head">
+    <img class="head__icon" data-mimamorin alt="">
+    <div>
+      <h1 class="head__title">みまもりん<span class="head__tentative">（仮）</span>体験版</h1>
+      <p class="head__lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる、Mac のメニューバーの相棒です。</p>
+      <p class="head__privacy">本物のアプリも、打った文字・画面・サイトの URL は取りません。</p>
+    </div>
+  </header>
+
+  <main class="demo">
+    <div class="desktop">
+      <!-- Mac のメニューバー（にせもの）。みまもりんを押すと、パネルを開いたり閉じたりできる -->
+      <div class="menubar">
+        <span class="menubar__apple" aria-hidden="true"></span>
+        <span class="menubar__app">Finder</span>
+        <span class="menubar__spacer"></span>
+        <button class="menubar__item" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-popover" title="パネルを開く・閉じる">
+          <img class="menubar__icon" data-mimamorin alt="みまもりん">
+          <span class="menubar__score" data-score>−</span>
+        </button>
+        <span class="menubar__clock" data-clock></span>
+      </div>
+
+      <div class="desktop__body">
+        <!-- 今の段階と、早送りの操作 -->
+        <section class="stage" aria-label="いまの疲れ具合">
+          <div class="stage__now">
+            <img class="stage__icon" data-mimamorin alt="">
+            <div>
+              <p class="stage__label">いまの疲れ具合</p>
+              <p class="stage__level" data-level-label>−</p>
+              <p class="stage__score">スコア <span data-score>−</span> / 100</p>
+            </div>
+          </div>
+          <p class="stage__bubble" data-bubble></p>
+          <ol class="stage__steps" data-steps></ol>
+          <div class="stage__controls">
+            <button class="button" type="button" data-play>一時停止</button>
+            <p class="stage__hint">段階を押すと、そこへ移ります</p>
+          </div>
+        </section>
+
+        <!-- 本物のパネル（panel/web）を、体験モードの仮のデータで動かしたもの -->
+        <div id="panel-popover" class="popover" data-popover>
+          <iframe class="popover__frame" title="パネル（仮のデータ）" data-panel
+            src="panel/index.html?mock=1&amp;trial=1&amp;web=1"></iframe>
+        </div>
+      </div>
+    </div>
+    <p class="demo__note">数字・グラフ・課題・予定はすべてダミーです。本物のアプリは、あなたの「普段」を1〜2日かけて覚えてからスコアを出します。</p>
+  </main>
+
+  <!-- Mac で使いたい人へ（小さく） -->
+  <footer class="foot">
+    <details class="foot__download">
+      <summary>Mac で使いたい人へ（ダウンロードと入れ方）</summary>
+      <p><a class="foot__link" data-download>fatigue-log-mac.zip をダウンロード</a> <span class="foot__meta" data-download-meta></span></p>
+      <ol>
+        <li>zip を開いて、<code>fatigue-log</code> を「アプリケーション」フォルダに入れて開く</li>
+        <li>「開発元を確認できません」と出たら、<strong>システム設定 → プライバシーとセキュリティ</strong> の下のほうの「このまま開く」を押す</li>
+        <li>「同意して始める」→ 記録を送るか選ぶ（送らなくても全部使えます）</li>
+        <li>「入力監視」の案内で「設定を開く」→ 一覧の <strong>fatigue-log をオン</strong></li>
+        <li>クラスルームの課題も出したいときは、アイコンを右クリック →「クラスルーム」→「クラスルームにログイン…」</li>
+      </ol>
+    </details>
+    <p class="foot__credit">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
+  </footer>
+
+  <script src="js/demo.js"></script>
+</body>
+</html>

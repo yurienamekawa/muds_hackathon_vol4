@@ -1,0 +1,4 @@
+# 体験版のサイト（site/。#54）を Netlify に置くときの設定。くわしくは docs/site.md
+[build]
+  command = "bash scripts/build_site.sh"
+  publish = "_site"

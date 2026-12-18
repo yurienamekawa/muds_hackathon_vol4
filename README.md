@@ -100,6 +100,7 @@ python -m unittest discover tests
 | panel/ | パネルの画面（pywebview＋HTML/CSS/JS、部品は panel/web/js/components/） | ゆめか |
 | supabase/migrations/ | Supabaseのテーブルの定義（mainに合流すると自動で反映） | あやか |
 | demo/ | デモの早送り再生 | ゆりえ |
+| site/ | Web の体験版のサイト（ダミーのデータ。Netlify に置く。docs/site.md） | ゆりえ |
 | notebooks/ | 検証の分析 | ゆりえ |
 | docs/ | 仕様（api.md、recording.md、score.md） | ゆりえ |
 | data/ | 記録のデータ。初回起動で自動で作られる（GitHubに上げない） | - |

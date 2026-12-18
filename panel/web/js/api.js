@@ -10,6 +10,13 @@ export const MOCK = params.get("mock") === "1";
 const MOCK_STATE = params.get("mock_state") || "score";
 // 体験モード（#53。.app の「体験モードで見る」）：?mock=1&trial=1。今の段階はメニューバーの子に合わせる（/demo/now）
 export const TRIAL = MOCK && params.get("trial") === "1";
+// Web の体験版（site/。#54）：?mock=1&trial=1&web=1。今の段階は /demo/now ではなく、体験版のページから受け取る
+export const WEB = TRIAL && params.get("web") === "1";
+let webNow = null;
+// 体験版のページから、今の段階（/demo/now と同じ形）を受け取る
+export function setWebNow(now) {
+  webNow = now;
+}
 
 export class ApiError extends Error {
   constructor(code, message) {
@@ -162,14 +169,18 @@ async function trialMock(method, path, body) {
   const data = await mockBase(method, path, body);
   const base = path.split("?")[0];
   // 「詳しく見る」の明日の予測に、カレンダーの予定（授業・ゼミ・バイト）は出さない（審査員はカレンダーをつなげないため）
-  if (base === "/detail") return { ...data, forecast: { ...data.forecast, events: [] } };
+  //   Web の体験版は全部仮のデータなので、予定も見せる
+  if (base === "/detail") return WEB ? data : { ...data, forecast: { ...data.forecast, events: [] } };
   if (!["/status", "/suggestion", "/history"].includes(base)) return data;
-  let now;
-  try {
-    now = await (await fetch("/demo/now", { cache: "no-store" })).json();
-  } catch (e) {
-    return data;                    // 取れなければ、いつもの仮のデータのまま
+  let now = webNow;                 // Web の体験版：ページから受け取ったもの
+  if (!WEB) {
+    try {
+      now = await (await fetch("/demo/now", { cache: "no-store" })).json();
+    } catch (e) {
+      return data;                  // 取れなければ、いつもの仮のデータのまま
+    }
   }
+  if (!now) return data;            // まだ受け取っていなければ、いつもの仮のデータのまま
   if (base === "/status") return { ...data, score: now.score, level: now.level, reason: now.reason };
   if (base === "/suggestion") return { level: now.level, suggestion: now.suggestion };
   // 今日の推移：最後の「使っている時間」が、今の子のスコアに向かうようにする
