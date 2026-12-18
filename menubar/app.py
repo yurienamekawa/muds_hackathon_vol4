@@ -41,7 +41,8 @@ DEMO_SWITCH_S = 4.0
 TRIAL_SWITCH_S = 8.0          # 体験モードの子の切り替え（ゆっくりめ。審査員がメニューを見ている間に変わりすぎない）
 TRIAL_LINE = "体験モード中（記録していません）"
 START_TITLE = "記録を始める…"
-PANEL_SIZE = (360, 560)       # パネルの大きさ（幅, 高さ）。12/18：スクロールせずに一画面で見られるよう 480 → 560
+PANEL_SIZE = (360, 530)       # パネルの大きさ（幅, 高さ）。12/18：スクロールせず、すき間も出ない高さに（480 → 530）
+DEMO_PANEL_SIZE = (360, 560)  # デモ・体験モード：上に「体験モード：仮のデータです」の帯がある分だけ高く
 ICON_SIZE = (24, 24)          # メニューバーのアイコンの大きさ（pt）
 PANEL_WEB_DIR = config.ROOT_DIR / "panel" / "web"
 DEMO_SCORES = (
@@ -168,7 +169,7 @@ class Popover:
 
         self.button = button
         self.demo_server = DemoPanelServer(trial=trial, now_fn=now_fn) if demo else None
-        w, h = PANEL_SIZE
+        w, h = DEMO_PANEL_SIZE if demo else PANEL_SIZE
         conf = WKWebViewConfiguration.alloc().init()
         # 画面のファイルをディスクに覚えない（pull やブランチの切り替えのあと、パネルだけ古い画面になるのを防ぐ）
         conf.setWebsiteDataStore_(WKWebsiteDataStore.nonPersistentDataStore())
@@ -208,6 +209,11 @@ class Popover:
             self.popover.performClose_(None)
         self.close()
         self.demo_server = None
+        from Foundation import NSMakeRect
+
+        w, h = PANEL_SIZE                     # 帯がなくなるので、本物の大きさにする
+        self.web.setFrame_(NSMakeRect(0, 0, w, h))
+        self.popover.setContentSize_((w, h))
 
 
 def _click_handler(app: "MenubarApp"):

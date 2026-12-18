@@ -8,7 +8,7 @@
 - API だけ動かす：`python -m core.api.server` → `http://127.0.0.1:8765/ui/`
 - **仮のデータで作る**：`http://127.0.0.1:8765/ui/?mock=1`
   - `&mock_state=learning`（普段を覚えている）／`pending`（判定保留）／`paused`（一時停止）／`offline`（本体なし）で、それぞれの画面も見られる
-- 大きさ：幅360×高さ560（`menubar/app.py` の `PANEL_SIZE`。変えるときは両方そろえる）
+- 大きさ：幅360×高さ530（体験モード・デモは帯の分だけ高く560。`menubar/app.py` の `PANEL_SIZE`・`DEMO_PANEL_SIZE`。画面の高さはパネルの窓に合わせる（CSS は `height: 100vh`））
 
 ## ファイル
 ```
