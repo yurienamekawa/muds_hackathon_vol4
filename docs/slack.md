@@ -59,10 +59,37 @@
 8. 記録を起動し直す（`python -m core.main`）。ログに「Slack：つなぎました」と出れば OK
    - 今すぐ本番どおり1回聞く：`python -m core.main ask`（PC とスマホの両方に出る）
 
+## スマホでもバーで答える（おすすめ）
+上のままだと、Slack では 10きざみのボタンで答える（Slack のメッセージにはバーを置けないため）。
+PC と同じバーで答えたいときは、バーのページ（`mobile/index.html`）をネットに置いて、その URL を `.env` に入れる。
+
+- Slack のメッセージが「バーで答える」ボタンに変わる。押すとスマホのブラウザで PC と同じバーが開く
+- 「記録する」を押すと、答えが Supabase に置かれ、PC が数秒以内に受け取って記録する。Slack のメッセージも「記録しました」に変わる
+- 答えたら自動で Slack のアプリに戻る（スマホのブラウザは、ページから自分のタブを閉じられないため。開いたタブはブラウザに残る）
+  初めてのときは「Slack で開きますか？」と聞かれることがある
+
+設定：
+1. Supabase に受け取る場所を作る：`supabase/migrations/20261218150000_mobile_answers.sql`。main に合流すると自動で反映される
+   （合流する前に試すときは、この SQL を Supabase の SQL Editor で1回流す）
+2. バーのページを置く：https://app.netlify.com/drop を開き、リポジトリの **`mobile` フォルダ** をドラッグする
+   （Netlify にログインしておく。ログインしないと1時間で消える）。出てきた `https://〜.netlify.app` が URL
+   - ページには鍵やパスワードは入っていない。Supabase の URL と公開キー、毎回ちがう鍵は、Slack のリンクの `#` のあとに PC が入れる
+3. `.env` に足す（`SUPABASE_URL`・`SUPABASE_ANON_KEY` も入っている必要がある）
+   ```
+   SLACK_BAR_URL=https://〜.netlify.app/
+   ```
+4. `python -m core.notify.slack` で試す。「バーで答える」を押して答え、ターミナルに値が出れば OK
+
+しくみ：PC は毎回ランダムな鍵を作ってリンクに入れる。ページは `submit_mobile_answer(鍵, 値)` で答えを置き、
+PC は `take_mobile_answer(鍵)` で受け取る（受け取ると消える）。テーブルは直接は誰も読めず、鍵を知らないと答えは読めない。
+受け取られなかった答えは1日で消える。
+
 スマホに通知が来ないときは、Slack アプリの通知設定で DM の通知がオンになっているかを見る。
 Slack を使わないときは、3つの値を空にすれば今までどおり PC だけで聞く。
 
 ## 仕組み（コード）
-- `core/notify/slack.py`：DM にボタンを送る・押されたら受け取る・メッセージを書き換える
+- `core/notify/slack.py`：DM にボタンを送る・押されたら受け取る・メッセージを書き換える・バーのページの答えを Supabase に見に行く
+- `mobile/index.html`：スマホのバーのページ（1ファイル）
+- `supabase/migrations/20261218150000_mobile_answers.sql`：バーのページの答えを受け取る場所
 - `core/logger/self_report.py` の `ask_anywhere`：PC のウィンドウと Slack を同時に出して、先に答えたほうを返す
 - メニューバーの「今の疲れを申告」（自分から申告するとき）は PC だけ

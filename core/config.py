@@ -120,6 +120,10 @@ SLACK_USER_ID: str = os.getenv("SLACK_USER_ID", "").strip()       # 自分のメ
 SLACK_ENABLED: bool = bool(SLACK_BOT_TOKEN and SLACK_APP_TOKEN and SLACK_USER_ID)
 # Slack の答えを待つ時間（分）。PC のウィンドウは2分で閉じるが、スマホはこの時間まで受け付ける
 SLACK_TIMEOUT_MIN = float(os.getenv("SLACK_TIMEOUT_MIN") or "10")
+# スマホでバーで答えるページ（mobile/index.html を Netlify などに置いた URL）。入れると、Slack に「バーで答える」ボタンを出す
+#   答えは Supabase（SUPABASE_URL・SUPABASE_ANON_KEY）を通して受け取る。空なら 10きざみのボタンで聞く
+SLACK_BAR_URL: str = os.getenv("SLACK_BAR_URL", "").strip()
+SLACK_BAR_POLL_S = 3          # スマホの答えが Supabase に届いたかを見る間隔（秒）
 
 # 提案（Issue #11）。チームで調整してよい
 # 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる。段階の名前と区切りは #10 の SCORE_LEVELS

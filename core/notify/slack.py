@@ -3,6 +3,8 @@
 - 自分あての DM に「今の疲れ度合いは？」と 0〜100（10きざみ）のボタンを送る。スマホに通知が届く
 - ボタンの押下は Socket Mode で受け取る（Mac から Slack へつなぎに行くだけなので、公開 URL やサーバーはいらない）
 - 押したら、そのメッセージを「記録しました：60」に書き換えてボタンを消す
+- SLACK_BAR_URL があれば、ボタンの代わりに「バーで答える」を出す。押すとスマホのブラウザで PC と同じバーのページ
+  （mobile/index.html）が開き、答えは Supabase の mobile_answers を通して届く（PC が数秒おきに見に行く）
 - PC のウィンドウで先に答えた・時間切れ、のときも、メッセージを書き換えてボタンを消す
 
 Slack アプリは1人1つ作る。Socket Mode は、同じアプリにつないでいる Mac が複数あると、
@@ -14,8 +16,11 @@ Slack アプリは1人1つ作る。Socket Mode は、同じアプリにつない
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import datetime
 from typing import Callable
@@ -105,6 +110,34 @@ def read_modal(view: dict) -> tuple[str, int] | None:
     return (prompt_id, fatigue) if prompt_id and 0 <= fatigue <= 100 else None
 
 
+def bar_link(bar_url: str, key: str, supabase_url: str, anon_key: str, expires_ms: int) -> str:
+    """バーのページへのリンク。値は # のあとに入れる（ページのサーバーには送られない）。"""
+    frag = urllib.parse.urlencode({"k": key, "u": supabase_url, "a": anon_key, "e": expires_ms})
+    return f"{bar_url.split('#')[0]}#{frag}"
+
+
+def bar_blocks(prompt_id: str, link: str) -> list[dict]:
+    """「バーで答える」を出すメッセージ（スマホのブラウザで PC と同じバーを開く）。"""
+    return [
+        {"type": "section", "text": {"type": "mrkdwn", "text": "*今の疲れ度合いは？*\nボタンを押すと、PC と同じバーが開きます"}},
+        {"type": "actions", "block_id": "bar", "elements": [
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "バーで答える"},
+                "style": "primary",
+                "url": link,
+                "action_id": "bar_open",          # 押してもここでは何もしない（答えは Supabase から届く）
+            },
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "今は答えない"},
+                "value": f"{prompt_id}:{SKIP}",
+                "action_id": f"{ACTION_PREFIX}_{SKIP}",
+            },
+        ]},
+    ]
+
+
 def done_blocks(text: str) -> list[dict]:
     """答えたあと・締め切ったあと（ボタンを消す）。"""
     return [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
@@ -137,6 +170,7 @@ class Prompt:
         self.ts: str | None = None
         self.fatigue: int | None = None
         self.source: str | None = None      # "slack" / "pc" / "skip"（答えない）
+        self.key: str | None = None         # バーのページの鍵（バーで聞くときだけ）
         self._lock = threading.Lock()
         self._done = threading.Event()
 
@@ -168,9 +202,17 @@ class SlackAsker:
     """
 
     def __init__(self, bot_token: str, app_token: str, user_id: str, web=None,
-                 clock: Callable[[], int] | None = None) -> None:
+                 clock: Callable[[], int] | None = None, bar_url: str = "",
+                 supabase_url: str = "", anon_key: str = "",
+                 take_answer: Callable[[str], int | None] | None = None,
+                 poll_s: float | None = None) -> None:
         from core.storage.db import now_ms
 
+        self.bar_url = bar_url
+        self.supabase_url = supabase_url.rstrip("/")
+        self.anon_key = anon_key
+        self.take_answer = take_answer or self._take_from_supabase
+        self.poll_s = config.SLACK_BAR_POLL_S if poll_s is None else poll_s
         self.bot_token = bot_token
         self.app_token = app_token
         self.user_id = user_id
@@ -212,16 +254,53 @@ class SlackAsker:
     def post_prompt(self, prompt_ms: int | None = None) -> Prompt:
         """DM にボタンを送る。送れなければ例外（呼んだ側は PC だけで聞く）。"""
         prompt = Prompt(uuid.uuid4().hex[:12], prompt_ms if prompt_ms is not None else self.clock())
+        if self.bar_url:
+            prompt.key = str(uuid.uuid4())          # 推測できない鍵。これを知っている人だけが答えを置ける・読める
+            expires_ms = self.clock() + int(config.SLACK_TIMEOUT_MIN * 60_000)
+            link = bar_link(self.bar_url, prompt.key, self.supabase_url, self.anon_key, expires_ms)
+            blocks = bar_blocks(prompt.id, link)
+        else:
+            blocks = prompt_blocks(prompt.id)
         res = self.web.chat_postMessage(
             channel=self._dm_channel(),
             text="今の疲れ度合いは？（0〜100）",          # スマホの通知に出る文
-            blocks=prompt_blocks(prompt.id),
+            blocks=blocks,
         )
         prompt.channel = res["channel"]
         prompt.ts = res["ts"]
         with self._lock:
             self._pending[prompt.id] = prompt
+        if prompt.key:
+            threading.Thread(target=self._poll, args=(prompt,), name="slack-bar", daemon=True).start()
         return prompt
+
+    # --- バーのページの答え（Supabase）--------------------------------------
+    def _poll(self, prompt: Prompt) -> None:
+        """締め切るまで、スマホの答えが Supabase に届いたかを数秒おきに見る。"""
+        while not prompt.done:
+            with self._lock:
+                if prompt.id not in self._pending:
+                    return
+            try:
+                value = self.take_answer(prompt.key)
+            except Exception as e:
+                log.debug("スマホの答えを見に行けませんでした（次の回にもう一度）: %s", e)
+                value = None
+            if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
+                prompt.answer(value, "slack")
+                return
+            prompt.wait(self.poll_s)
+
+    def _take_from_supabase(self, key: str) -> int | None:
+        req = urllib.request.Request(
+            f"{self.supabase_url}/rest/v1/rpc/take_mobile_answer",
+            data=json.dumps({"p_key": key}).encode(),
+            headers={"Content-Type": "application/json", "apikey": self.anon_key,
+                     "Authorization": f"Bearer {self.anon_key}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as res:
+            return json.loads(res.read() or b"null")
 
     def finish(self, prompt: Prompt) -> None:
         """問いを締め切り、メッセージを書き換えてボタンを消す。"""
@@ -333,7 +412,13 @@ def from_config(start: bool = True) -> SlackAsker | None:
     with _asker_lock:
         if _asker is None:
             try:
-                asker = SlackAsker(config.SLACK_BOT_TOKEN, config.SLACK_APP_TOKEN, config.SLACK_USER_ID)
+                bar_url = config.SLACK_BAR_URL
+                if bar_url and not (config.SUPABASE_URL and config.SUPABASE_ANON_KEY):
+                    log.warning("SLACK_BAR_URL を使うには SUPABASE_URL・SUPABASE_ANON_KEY も要ります。10きざみのボタンで聞きます")
+                    bar_url = ""
+                asker = SlackAsker(config.SLACK_BOT_TOKEN, config.SLACK_APP_TOKEN, config.SLACK_USER_ID,
+                                   bar_url=bar_url, supabase_url=config.SUPABASE_URL,
+                                   anon_key=config.SUPABASE_ANON_KEY)
                 if start:
                     asker.start()
             except ImportError:

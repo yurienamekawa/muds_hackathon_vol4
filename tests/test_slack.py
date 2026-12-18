@@ -155,6 +155,91 @@ class ModalTest(unittest.TestCase):
         self.assertIn("締め切りました", web.updated[-1]["text"])
 
 
+class BarTest(unittest.TestCase):
+    """「バーで答える」：スマホのページで答え、Supabase を通して PC が受け取る。"""
+
+    def make(self, answers):
+        web = FakeWeb()
+        taken = []
+
+        def take(key):
+            taken.append(key)
+            return answers.pop(0) if answers else None
+
+        asker = sl.SlackAsker("xoxb", "xapp", ME, web=web, clock=lambda: 1_700_000_000_000,
+                              bar_url="https://bar.example/", supabase_url="https://x.supabase.co/",
+                              anon_key="anon", take_answer=take, poll_s=0.05)
+        return asker, web, taken
+
+    def test_link(self):
+        from urllib.parse import parse_qs, urlsplit
+        asker, web, _ = self.make([])
+        prompt = asker.post_prompt()
+        button = web.posted[0]["blocks"][1]["elements"][0]
+        self.assertEqual(button["text"]["text"], "バーで答える")
+        url = urlsplit(button["url"])
+        self.assertEqual(f"{url.scheme}://{url.netloc}{url.path}", "https://bar.example/")
+        self.assertEqual(url.query, "")                                  # 値は # のあとだけ
+        frag = {k: v[0] for k, v in parse_qs(url.fragment).items()}
+        self.assertEqual(frag["k"], prompt.key)
+        self.assertEqual(frag["u"], "https://x.supabase.co")
+        self.assertEqual(frag["a"], "anon")
+        self.assertEqual(int(frag["e"]), 1_700_000_000_000 + int(sl.config.SLACK_TIMEOUT_MIN * 60_000))
+        asker.finish(prompt)
+
+    def test_answer_from_page(self):
+        asker, web, taken = self.make([None, None, 72])
+        prompt = asker.post_prompt()
+        self.assertTrue(prompt.wait(2))
+        self.assertEqual((prompt.fatigue, prompt.source), (72, "slack"))
+        self.assertTrue(all(k == prompt.key for k in taken))
+        asker.finish(prompt)
+        self.assertIn("記録しました：*72*", web.updated[-1]["text"])
+
+    def test_bad_values_ignored(self):
+        asker, _, _ = self.make([150, True, "50", 30])
+        prompt = asker.post_prompt()
+        self.assertTrue(prompt.wait(2))
+        self.assertEqual(prompt.fatigue, 30)
+        asker.finish(prompt)
+
+    def test_stops_after_finish(self):
+        asker, _, taken = self.make([])
+        prompt = asker.post_prompt()
+        time.sleep(0.15)
+        asker.finish(prompt)
+        time.sleep(0.15)
+        n = len(taken)
+        time.sleep(0.2)
+        self.assertEqual(len(taken), n)                                 # 締め切ったら見に行かない
+
+    def test_errors_keep_polling(self):
+        calls = []
+
+        def take(key):
+            calls.append(key)
+            if len(calls) < 3:
+                raise OSError("つながらない")
+            return 20
+
+        asker, _, _ = self.make([])
+        asker.take_answer = take
+        prompt = asker.post_prompt()
+        self.assertTrue(prompt.wait(2))
+        self.assertEqual(prompt.fatigue, 20)
+        asker.finish(prompt)
+
+    def test_skip_button_still_works(self):
+        asker, _, _ = self.make([])
+        prompt = asker.post_prompt()
+        self.assertIsNone(press(asker, f"{prompt.id}:skip"))
+        self.assertEqual(prompt.source, "skip")
+        # URL のボタンの押下（action_id が bar_open）は何もしない
+        self.assertEqual(asker.handle_action({"type": "block_actions", "user": {"id": ME},
+                                              "actions": [{"action_id": "bar_open"}]}), "ignored")
+        asker.finish(prompt)
+
+
 class AskAnywhereTest(unittest.TestCase):
     def setUp(self):
         p = mock.patch.object(sr.config, "SLACK_TIMEOUT_MIN", 2 / 60)   # 2秒
