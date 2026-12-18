@@ -251,6 +251,11 @@ ASSIGNMENT_DAYS_AHEAD: int | None = None
 ASSIGNMENT_REFRESH_MIN = 60   # 取りなおす間隔（分）
 ASSIGNMENT_RETRY_MIN = 10     # 取れなかったとき、次に試すまでの分数（その間は前回の分を使う）
 ASSIGNMENT_URGENT_HOURS = 24  # 〆切までこれより短ければ「〆切が近い」として言い方を変える
+# いつ課題を出すか（#63。12/18 あやか・ゆめかで決定。docs/classroom.md「いつ課題を出すか」）
+#   今日・明日〆切（日本時間の日付で数える）の課題は、どの段階でも出す
+#   明後日より先の課題は、ASSIGNMENT_LATER_LEVELS（元気・少し疲れ）のときだけ出す。疲れているときに先の課題は勧めない
+ASSIGNMENT_ALWAYS_DAYS = 1    # 今日を0日目として、この日までの〆切はいつも出す（1 = 今日・明日）
+ASSIGNMENT_LATER_LEVELS = ("calm", "slightly_tired")
 # 疲れの段階 × 〆切が近いか で、課題の勧め方を変える（{"urgent": 近いとき, "relaxed": 余裕があるとき}）
 ASSIGNMENT_TEXT = {
     "calm": {"urgent": "〆切が近いです。頭が冴えている今のうちに仕上げましょう",
