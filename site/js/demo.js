@@ -6,7 +6,7 @@
 // scripts/make_site_levels.py で作る）から取って、段階が変わるたびにパネルへ渡す。
 {
   // ダウンロードの zip の場所（Google ドライブ。「リンクを知っている全員」が見られる）。空のときは「準備中」と出る
-  const DOWNLOAD_URL = "https://drive.google.com/file/d/1i6BMTZnmq7SKdNSqy_hDeptB-Ysrqb71/view?usp=sharing";
+  const DOWNLOAD_URL = "https://drive.google.com/file/d/1PQtZTC1wmJufncvvXftOoktbBs90_siU/view?usp=sharing";   // 12/19 あやかの Drive（最新の .app）
 
   const STAGE_MS = 8000;   // 1段階を見せる時間（.app の体験モードと同じ8秒。menubar/app.py の TRIAL_SWITCH_S）
   // みまもりんの2コマを切り替える間隔（ミリ秒）。疲れるほどゆっくり（menubar/view.py の FRAME_INTERVALS と同じ）
