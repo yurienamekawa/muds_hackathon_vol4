@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from core import classroom, config
+from core.analysis import suggest as suggest_mod
 from core.analysis.suggest import pick_assignment, suggest
 
 T0 = 1_765_000_000_000   # 2025-12-06 05:46 UTC
@@ -53,10 +54,35 @@ class PickTest(unittest.TestCase):
         calm = pick_assignment("calm", [a("x", 50)], T0)
         self.assertEqual(calm["message"], "この課題が残っています。今やりませんか？")
         self.assertFalse(calm["urgent"])
-        tired_relaxed = pick_assignment("exhausted", [a("x", 50)], T0)
+        tired_relaxed = pick_assignment("exhausted", [a("x", 30)], T0)   # 明日〆切（24時間より先）
         tired_urgent = pick_assignment("exhausted", [a("x", 3)], T0)
         self.assertIn("15分休んで", tired_relaxed["message"])
         self.assertIn("最低限で出しましょう", tired_urgent["message"])
+
+    # --- いつ出すか（#63）：T0 は 2025-12-06（土）14:46 日本時間 ---------------------
+    def test_today_and_tomorrow_shown_at_every_level(self):
+        """今日・明日〆切は、どの段階でも出す（明日の 23:59 まで）。"""
+        tomorrow_night = a("tmr", 33)            # 12/7 23:46
+        for level in config.SUGGEST_BY_LEVEL:
+            self.assertEqual(pick_assignment(level, [tomorrow_night], T0)["id"], "tmr", level)
+
+    def test_later_only_when_calm_or_slightly_tired(self):
+        """明後日より先は、元気・少し疲れのときだけ。"""
+        day_after = a("later", 34)               # 12/8 00:46（明後日）
+        self.assertEqual(pick_assignment("calm", [day_after], T0)["id"], "later")
+        self.assertEqual(pick_assignment("slightly_tired", [day_after], T0)["id"], "later")
+        for level in ("tired", "very_tired", "exhausted"):
+            self.assertIsNone(pick_assignment(level, [day_after], T0), level)
+
+    def test_tired_skips_later_but_keeps_tomorrow(self):
+        """疲れているときは、先の課題を飛ばして明日〆切を出す。"""
+        got = pick_assignment("very_tired", [a("later", 24 * 5), a("tmr", 20)], T0)
+        self.assertEqual(got["id"], "tmr")
+
+    def test_days_counted_by_local_date(self):
+        """日付は日本時間で数える（UTC だと日付がずれる時間でも）。"""
+        self.assertEqual(suggest_mod._days_until(T0 + 9 * HOUR, T0), 0)    # 12/6 23:46
+        self.assertEqual(suggest_mod._days_until(T0 + 10 * HOUR, T0), 1)   # 12/7 00:46
 
     def test_suggest_has_assignment(self):
         s = suggest("calm", assignments=[a("x", 5)], now=T0)

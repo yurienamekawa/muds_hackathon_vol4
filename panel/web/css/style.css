@@ -67,16 +67,17 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .suggestion-card__label { color: var(--sub); font-size: 11px; white-space: nowrap; }
 .suggestion-card__title { font-size: 16px; font-weight: 700; }
 .suggestion-card__copy { flex: 1; }
-.suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
 .suggestion-card__assignment:hover { border-color: var(--accent); }
-.suggestion-card__assignment.is-urgent { border-left: 4px solid var(--accent); }
+.suggestion-card__idle { cursor: default; }
+.suggestion-card__idle:hover { border-color: var(--line); border-left-color: var(--accent); }   /* 課題がないときの一言。押せない */
+/* 12/18：課題・一言・予定のカードは、〆切の近さに関係なく全部、左に濃い緑の線をつける（見た目をそろえる） */
 .suggestion-card__assignment-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }   /* 授業名と〆切を横に並べる（入らなければ折り返す） */
 .suggestion-card__assignment-course { font-size: 15px; font-weight: 700; }
 .suggestion-card__assignment-due { font-size: 15px; font-weight: 700; }
 .suggestion-card__assignment-title { color: var(--sub); font-size: 11px; line-height: 1.4; }
 .suggestion-card__assignment-open { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 600; }
-.suggestion-card__event { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--card); }
-.suggestion-card__event.is-urgent { border-left: 4px solid var(--accent); }
+.suggestion-card__event { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--accent); border-radius: 10px; background: var(--card); }
 .suggestion-card__event-title { font-size: 13px; font-weight: 700; }
 .suggestion-card__event-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
 
@@ -93,11 +94,9 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .detail-profile__copy span { font-size: 11px; font-weight: 600; white-space: nowrap; }
 .detail-times { padding: 10px 12px 8px; }
 .detail-times h3, .detail-forecast__head h3 { margin: 0; font-size: 13px; }
-.detail-times__bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 7px; }
-.detail-times__bars span { height: 24px; border-radius: 5px; background: #e6efdf; }
-.detail-times__bars [data-peak="1"] { background: #acc9ac; }
-.detail-times__bars [data-peak="2"] { background: #477a60; }
-.detail-times__bars [data-peak="3"] { background: var(--accent); }
+.detail-times__bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 7px; }   /* 0〜24時、1つ2時間（#64） */
+.detail-times__bars span { height: 24px; border-radius: 5px; }
+.detail-times__bars span.is-empty { box-shadow: inset 0 0 0 1px transparent; border: 1px solid #c9dcc4; box-sizing: border-box; }   /* データなし：うすい緑の枠だけ */
 .detail-times__labels { display: flex; justify-content: space-between; margin-top: 5px; color: var(--sub); font-size: 10px; }
 .detail-forecast { padding: 10px 10px 6px; }
 .detail-forecast__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

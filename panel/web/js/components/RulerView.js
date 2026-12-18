@@ -88,17 +88,69 @@ function profileHtml(type) {
     </section>`;
 }
 
+// 疲れやすい時間（#64）：0〜24時を12個の四角（1つ2時間）で出す。色は平均スコアの濃い・薄い（緑だけ）。
+//   0点が白、100点がすごく濃い緑。ピークは決めない（山が2つある人もそのまま出る）。
+//   使っていない時間は塗らずに、うすい緑の枠だけ（灰色・茶色は使わない）
+const GREENS = [                                    // 平均スコア → 色。途中もくすまずに緑らしい色を通る
+  [0, [255, 255, 255]], [25, [221, 238, 214]], [50, [160, 202, 156]],
+  [75, [84, 145, 106]], [100, [26, 74, 55]],
+];
+
+// 平均スコア（0〜100）→ 色。0 が白、100 がすごく濃い緑。データなしは null（塗らない）
+function shade(score) {
+  if (score == null) return null;
+  const v = Math.max(0, Math.min(100, score));
+  for (let i = 1; i < GREENS.length; i += 1) {
+    const [x1, c1] = GREENS[i];
+    const [x0, c0] = GREENS[i - 1];
+    if (v <= x1) {
+      const t = (v - x0) / (x1 - x0);
+      return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(",")})`;
+    }
+  }
+  return `rgb(${GREENS[GREENS.length - 1][1].join(",")})`;
+}
+
+// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その2時間の平均スコアの平均
+//   （使っていない時間は入れない）。どの時間も使っていなければ、うすい緑の枠だけ
+//   白に近い四角（WHITE_EDGE 点より下）は、背景にとけないようにうすい緑で縁取る
+const HOURS_PER_BOX = 2;
+const WHITE_EDGE = 20;
+const EDGE = "#c9dcc4";
+
+export function timeBoxes(hours) {
+  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は枠だけにして崩れないように）
+  const byHour = new Map(hours.map((h) => [h.hour, h.mean]));
+  const boxes = [];
+  for (let from = 0; from < 24; from += HOURS_PER_BOX) {
+    const means = [];
+    for (let h = from; h < from + HOURS_PER_BOX; h += 1) {
+      const v = byHour.get(h);
+      if (v != null) means.push(v);
+    }
+    boxes.push({ from, to: from + HOURS_PER_BOX, mean: means.length ? means.reduce((a, b) => a + b, 0) / means.length : null });
+  }
+  return boxes;
+}
+
 function timesHtml(peakHours) {
   const ready = peakHours.status === "ready";
-  const hours = peakHours.hours;
-  const middle = ready ? `${peakHours.peakHour}時ごろがピーク` : "データをためています";
+  const boxes = timeBoxes(peakHours.hours);
+  const labels = ready
+    ? `<span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>24時</span>`
+    : `<span>0時</span><span>データをためています</span><span>24時</span>`;
   return `
     <section class="detail-times">
       <h3>疲れやすい時間</h3>
-      <div class="detail-times__bars" aria-label="${esc(ready ? `${peakHours.peakHour}時ごろが疲れやすい` : "疲れやすい時間はデータをためています")}">
-        ${hours.map((h) => `<span data-peak="${ready ? h.level : 0}"></span>`).join("")}
+      <div class="detail-times__bars" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい">
+        ${boxes.map((b) => {
+          const v = ready ? b.mean : null;
+          if (v == null) return `<span class="is-empty" title="${b.from}〜${b.to}時（データなし）"></span>`;
+          const edge = v < WHITE_EDGE ? `; box-shadow: inset 0 0 0 1px ${EDGE}` : "";
+          return `<span title="${b.from}〜${b.to}時" style="background: ${shade(v)}${edge}"></span>`;
+        }).join("")}
       </div>
-      <div class="detail-times__labels"><span>${hourLabel(hours[0].hour)}</span><span>${esc(middle)}</span><span>${hourLabel(hours[hours.length - 1].hour)}</span></div>
+      <div class="detail-times__labels">${labels}</div>
     </section>`;
 }
 

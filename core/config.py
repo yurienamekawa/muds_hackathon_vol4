@@ -211,10 +211,13 @@ DETAIL_TIRED_VAS = 60         # 自己申告（0〜100）がこれ以上なら�
 DETAIL_REPORT_WINDOW_MIN = 15 # 自己申告の前、何分を「疲れているとき」に入れるか（特徴の窓と同じ15分）
 DETAIL_TYPE_DAYS = 14         # タイプを決めるときに見る日数
 DETAIL_TYPE_MIN_MINUTES = 30  # 「疲れているとき」がこれより少ないうちは「判定中」
-DETAIL_PEAK_DAYS = 14         # 疲れやすい時間を出すときに見る日数
-DETAIL_PEAK_HOURS = list(range(9, 21))       # 疲れやすい時間の棒（9時〜20時の12本）
-DETAIL_PEAK_MIN_MINUTES = 60  # スコアが出た分がこれより少ないうちは「データをためています」
-DETAIL_HOUR_MIN_MINUTES = 5   # 1時間のうちスコアが出た分がこれより少ない時間帯は「データなし」
+# 疲れやすい時間（#64。docs/score.md「疲れやすい時間」）：全部の記録で、0〜24時の帯にする。ピークは決めず、濃い・薄いだけ
+#   その日ごとに1時間ずつ平均 → 日をまたいで平均（長く使った日に引っぱられない）
+DETAIL_PEAK_DAYS: int | None = None   # 見る日数。None なら全部の記録
+DETAIL_PEAK_HOURS = list(range(24))   # 0時〜23時（24本分。画面ではグラデーションでつなぐ）
+DETAIL_HOUR_MIN_MINUTES = 5   # その日のその時間に、スコアが出た分がこれより少なければ、その日のその時間は数えない
+DETAIL_PEAK_MIN_DAYS = 2      # その時間を使った日がこれより少なければ「データなし」（たまたまの1日で決まらないように）
+DETAIL_PEAK_MIN_MINUTES = 60  # スコアが出た分が全部でこれより少ないうちは「データをためています」
 DETAIL_FORECAST_WEEKS = 8     # 明日の予測：同じ曜日を何週さかのぼって見るか
 DETAIL_FORECAST_HOURS = list(range(9, 22))   # 明日の予測のグラフの時間（9時〜21時）
 DETAIL_FORECAST_MIN_MINUTES = 60   # スコアの分がこれより少ないうちは「データをためています」
@@ -248,6 +251,11 @@ ASSIGNMENT_DAYS_AHEAD: int | None = None
 ASSIGNMENT_REFRESH_MIN = 60   # 取りなおす間隔（分）
 ASSIGNMENT_RETRY_MIN = 10     # 取れなかったとき、次に試すまでの分数（その間は前回の分を使う）
 ASSIGNMENT_URGENT_HOURS = 24  # 〆切までこれより短ければ「〆切が近い」として言い方を変える
+# いつ課題を出すか（#63。12/18 あやか・ゆめかで決定。docs/classroom.md「いつ課題を出すか」）
+#   今日・明日〆切（日本時間の日付で数える）の課題は、どの段階でも出す
+#   明後日より先の課題は、ASSIGNMENT_LATER_LEVELS（元気・少し疲れ）のときだけ出す。疲れているときに先の課題は勧めない
+ASSIGNMENT_ALWAYS_DAYS = 1    # 今日を0日目として、この日までの〆切はいつも出す（1 = 今日・明日）
+ASSIGNMENT_LATER_LEVELS = ("calm", "slightly_tired")
 # 疲れの段階 × 〆切が近いか で、課題の勧め方を変える（{"urgent": 近いとき, "relaxed": 余裕があるとき}）
 ASSIGNMENT_TEXT = {
     "calm": {"urgent": "〆切が近いです。頭が冴えている今のうちに仕上げましょう",
