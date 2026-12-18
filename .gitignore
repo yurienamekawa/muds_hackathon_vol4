@@ -26,3 +26,6 @@ credentials.json
 google_token.json
 google_calendar_token.json
 google_accounts.json
+
+# 体験版のサイトをまとめたもの（scripts/build_site.sh で作る）
+_site/

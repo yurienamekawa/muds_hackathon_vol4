@@ -39,7 +39,13 @@ if grep -rIl -e "sb_secret_" -e "SUPABASE_PASSWORD=" -e "SUPABASE_EMAIL=" dist/f
   exit 1
 fi
 
-# 4. 配る用の zip（ditto で固めると、.app の中の作りが壊れない）
+# 4. 署名をつけ直す（ad-hoc 署名。Apple の開発者登録はいらない）
+#    署名が壊れたままだと、ダウンロードした人の Mac で「"fatigue-log" は壊れているため開けません」と出て開けない。
+#    つけ直すと「開発元を確認できません」になり、システム設定の「このまま開く」で開けるようになる
+codesign --force --deep --sign - dist/fatigue-log.app
+codesign --verify --deep --strict dist/fatigue-log.app
+
+# 5. 配る用の zip（ditto で固めると、.app の中の作りが壊れない）
 ditto -c -k --keepParent dist/fatigue-log.app dist/fatigue-log-mac.zip
 echo
 echo "できました：dist/fatigue-log.app と dist/fatigue-log-mac.zip"

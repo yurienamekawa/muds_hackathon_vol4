@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>みまもりん 体験版</title>
+  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。上に大きな名前と動くキャラクター。左に Mac の画面の見本があり、メニューバーのキャラクターが8秒ごとに元気から限界まで変わって、その下に本物と同じパネルが仮のデータで開く。画面の中のウィンドウに説明と段階のボタン。右に Mac 版のダウンロードと入れ方。">
+  <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん」の体験版。ダウンロードなしで、ブラウザだけで触れます。">
+  <link rel="icon" href="img/calm.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <!-- 上：名前と、動くみまもりん -->
+  <header class="hero">
+    <h1 class="hero__name">みまもりん</h1>
+    <!-- メニューバーのみまもりん（実寸）を、虫めがねで大きくして見せる -->
+    <div class="lens" aria-hidden="true">
+      <svg class="lens__frame" viewBox="0 0 150 150">
+        <defs>
+          <radialGradient id="lens-glass" cx="38%" cy="32%" r="75%">
+            <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef6ec"/><stop offset="1" stop-color="#d3e4cf"/>
+          </radialGradient>
+        </defs>
+        <!-- 持ち手（右下へ）：金具と、にぎるところ -->
+        <g transform="rotate(45 58 58)">
+          <rect x="110" y="49" width="16" height="18" rx="3" fill="#c9a43b"/>
+          <rect x="124" y="47" width="44" height="22" rx="11" fill="#1f4a3a"/>
+          <rect x="130" y="51" width="30" height="5" rx="2.5" fill="#ffffff" opacity=".25"/>
+        </g>
+        <!-- レンズ：ガラスと、太いふち -->
+        <circle cx="58" cy="58" r="50" fill="url(#lens-glass)"/>
+        <circle cx="58" cy="58" r="50" fill="none" stroke="#1f4a3a" stroke-width="9"/>
+        <circle cx="58" cy="58" r="44.5" fill="none" stroke="#c9a43b" stroke-width="2"/>
+      </svg>
+      <img class="lens__img" data-mimamorin data-bounce alt="">
+      <!-- ガラスの光 -->
+      <svg class="lens__glare" viewBox="0 0 150 150">
+        <path d="M24 50 A36 36 0 0 1 50 23" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".9"/>
+        <circle cx="30" cy="66" r="3" fill="#ffffff" opacity=".9"/>
+      </svg>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- 左：Mac の画面の見本。メニューバーのみまもりんの下にパネルが開き、ウィンドウに説明と段階のボタン -->
+    <div class="mac" aria-label="Mac の画面の見本">
+      <div class="menubar">
+        <span class="menubar__apple" aria-hidden="true"></span>
+        <span class="menubar__app">あさいーじっぱー</span>
+        <span class="menubar__spacer"></span>
+        <span class="menubar__item" data-menubar-item>
+          <img class="menubar__icon" data-mimamorin alt="みまもりん">
+          <span data-score>10</span>
+        </span>
+        <span class="menubar__clock" data-clock></span>
+      </div>
+      <div class="mac__desk">
+        <section class="win" aria-label="みまもりん">
+          <p class="win__lights" aria-hidden="true"><span></span><span></span><span></span></p>
+          <p class="catch">休むのだいじ！！</p>
+          <h2 class="title">疲れに気づく、<br>メニューバーの相棒。</h2>
+          <p class="lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる Mac のアプリです。</p>
+          <div class="buddy">
+            <img class="buddy__img" data-mimamorin-still alt="">
+            <div class="buddy__talk">
+              <p class="buddy__level"><span data-level-label>元気</span> <b data-range>0〜20</b></p>
+              <p class="buddy__bubble" data-bubble></p>
+            </div>
+          </div>
+          <ol class="steps" data-steps></ol>
+        </section>
+        <div id="panel-popover" class="popover" data-popover>
+          <iframe class="popover__frame" title="パネル（仮のデータ）" data-panel
+            src="panel/index.html?mock=1&amp;trial=1&amp;web=1"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：本物の Mac のメニューバーで使う（.app） -->
+    <section class="use" aria-label="Mac で使う">
+      <h2 class="use__title">Mac のメニューバーで使う</h2>
+      <p class="use__lead">.app を入れると、Mac のメニューバーにみまもりんが出て、いつもの疲れ具合を見守ります。</p>
+      <p class="download">
+        <a class="pill pill--dark" data-download>.app をダウンロード（zip）</a>
+        <span class="hint" data-download-meta>M1 以降の Mac 向け</span>
+      </p>
+      <ol class="howto">
+        <li><b>入れる</b>zip を開いて、<code>fatigue-log</code> を「アプリケーション」フォルダへ</li>
+        <li><b>「このまま開く」</b>「開けません」と出たら、システム設定 → プライバシーとセキュリティ の下のほうで押す</li>
+        <li><b>「同意して始める」</b>最初の画面で押すと、メニューバーにみまもりんが出ます</li>
+      </ol>
+      <details class="trouble">
+        <summary>「壊れているため開けません」と出たとき</summary>
+        <p>「キャンセル」を押して（ゴミ箱には入れない）、ターミナルでこの1行を打つと開けます。</p>
+        <p class="cmd"><code data-cmd>xattr -cr /Applications/fatigue-log.app</code><button class="pill" type="button" data-copy>コピー</button></p>
+      </details>
+    </section>
+  </main>
+
+  <p class="foot">みまもりん ／ fatigue-log ・ 第3回学内ハッカソン</p>
+
+  <!-- 虫めがねと、メニューバーのみまもりんをつなぐ線（位置は demo.js で合わせる） -->
+
+  <script src="js/demo.js"></script>
+</body>
+</html>
