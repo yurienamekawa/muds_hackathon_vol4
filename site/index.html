@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>みまもりん（仮）体験版</title>
+  <title>みまもりん 体験版</title>
   <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。上に大きな名前と動くキャラクター。左に Mac の画面の見本があり、メニューバーのキャラクターが8秒ごとに元気から限界まで変わって、その下に本物と同じパネルが仮のデータで開く。画面の中のウィンドウに説明と段階のボタン。右に Mac 版のダウンロードと入れ方。">
-  <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん（仮）」の体験版。ダウンロードなしで、ブラウザだけで触れます。">
+  <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん」の体験版。ダウンロードなしで、ブラウザだけで触れます。">
   <link rel="icon" href="img/calm.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,8 +15,12 @@
 <body>
   <!-- 上：名前と、動くみまもりん -->
   <header class="hero">
-    <h1 class="hero__name">みまもりん<small>（仮）</small></h1>
-    <img class="hero__buddy" data-mimamorin data-bounce alt="">
+    <h1 class="hero__name">みまもりん</h1>
+    <!-- メニューバーのみまもりん（実寸）を、虫めがねで大きくして見せる -->
+    <div class="lens" data-lens aria-hidden="true">
+      <img class="lens__img" data-mimamorin data-bounce alt="">
+      <span class="lens__tag">×5</span>
+    </div>
     <p class="hero__notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
   </header>
 
@@ -25,7 +29,7 @@
     <div class="mac" aria-label="Mac の画面の見本">
       <div class="menubar">
         <span class="menubar__apple" aria-hidden="true"></span>
-        <span class="menubar__app">Finder</span>
+        <span class="menubar__app">あさいーじっぱー</span>
         <span class="menubar__spacer"></span>
         <button class="menubar__item" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-popover" title="パネルを開く・閉じる">
           <img class="menubar__icon" data-mimamorin alt="みまもりん">
@@ -42,7 +46,7 @@
           <div class="buddy">
             <img class="buddy__img" data-mimamorin alt="">
             <div class="buddy__talk">
-              <p class="buddy__level"><span data-level-label>元気</span> <b data-score>10</b></p>
+              <p class="buddy__level"><span data-level-label>元気</span> <b data-range>0〜20</b></p>
               <p class="buddy__bubble" data-bubble></p>
             </div>
           </div>
@@ -80,7 +84,10 @@
     </section>
   </main>
 
-  <p class="foot">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
+  <p class="foot">みまもりん ／ fatigue-log ・ 第3回学内ハッカソン</p>
+
+  <!-- 虫めがねと、メニューバーのみまもりんをつなぐ線（位置は demo.js で合わせる） -->
+  <svg class="zoom" data-zoom aria-hidden="true"><polygon data-zoom-cone /></svg>
 
   <script src="js/demo.js"></script>
 </body>

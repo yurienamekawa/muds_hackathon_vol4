@@ -1,4 +1,4 @@
-// 体験版：みまもりん（仮）が8秒ごとに疲れていく様子を見せる。
+// 体験版：みまもりんが8秒ごとに疲れていく様子を見せる。
 // 数字はすべてダミー。キーボードやマウスの操作は何も読まないし、どこにも送らない。
 //
 // パネルは本物の panel/web を、体験モード（?mock=1&trial=1&web=1）で動かす。
@@ -12,13 +12,13 @@
   // みまもりんの2コマを切り替える間隔（ミリ秒）。疲れるほどゆっくり（menubar/view.py の FRAME_INTERVALS と同じ）
   const FRAME_MS = { calm: 360, slightly_tired: 500, tired: 900, very_tired: 700, exhausted: 1600 };
 
-  // 5段階の名前と、みまもりんのひとこと（スコアなどは data/levels.json で上書きする）
+  // 5段階の名前・スコアの範囲と、みまもりんのひとこと（スコアなどは data/levels.json で上書きする）
   const LEVELS = [
-    { id: "calm", label: "元気", score: 10, bubble: "絶好調！難しいことに挑戦するなら今" },
-    { id: "slightly_tired", label: "少し疲れ", score: 30, bubble: "落ち着いてる。まとめる作業にちょうどいい" },
-    { id: "tired", label: "疲れ", score: 52, bubble: "ちょっと打ち間違いが増えてきたかも" },
-    { id: "very_tired", label: "かなり疲れ", score: 72, bubble: "そろそろ軽い作業で区切りをつけよう" },
-    { id: "exhausted", label: "限界", score: 90, bubble: "もう限界…少し画面から離れよう" },
+    { id: "calm", label: "元気", range: "0〜20", score: 10, bubble: "絶好調！難しいことに挑戦するなら今" },
+    { id: "slightly_tired", label: "少し疲れ", range: "21〜40", score: 30, bubble: "落ち着いてる。まとめる作業にちょうどいい" },
+    { id: "tired", label: "疲れ", range: "41〜60", score: 52, bubble: "ちょっと打ち間違いが増えてきたかも" },
+    { id: "very_tired", label: "かなり疲れ", range: "61〜80", score: 72, bubble: "そろそろ軽い作業で区切りをつけよう" },
+    { id: "exhausted", label: "限界", range: "81〜100", score: 90, bubble: "もう限界…少し画面から離れよう" },
   ];
   const $ = (sel) => document.querySelector(sel);
   const $all = (sel) => Array.from(document.querySelectorAll(sel));
@@ -71,6 +71,7 @@
     drawCharacter();
     $all("[data-score]").forEach((el) => (el.textContent = score));
     $("[data-level-label]").textContent = l.label;
+    $("[data-range]").textContent = l.range;
     $("[data-bubble]").textContent = l.bubble;
     // 今の段階のボタンに、次の段階までの線を引き直す
     $all("[data-step]").forEach((b) => b.setAttribute("aria-current", "false"));
@@ -122,17 +123,42 @@
     toggle.setAttribute("aria-expanded", String(open));
   });
 
-  // パネルの吹き出しの三角を、メニューバーのみまもりんの真下に合わせる
+  // パネルの吹き出しの三角を、メニューバーのみまもりんの真下に合わせる。
+  // 上の虫めがねも、メニューバーのみまもりんの真上に置いて、線でつなぐ（「拡大しました」に見えるように）
+  const lens = $("[data-lens]");
+  const zoom = $("[data-zoom]");
+  const cone = $("[data-zoom-cone]");
+  const name = $(".hero__name");
   const aim = () => {
     const icon = toggle.getBoundingClientRect();
     const box = popover.getBoundingClientRect();
-    const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
-    popover.style.setProperty("--arrow-right", right + "px");
+    if (!popover.hidden) {
+      const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
+      popover.style.setProperty("--arrow-right", right + "px");
+    }
+    const hero = lens.offsetParent.getBoundingClientRect();
+    const w = lens.offsetWidth;
+    const min = name.getBoundingClientRect().right - hero.left + 16;
+    const left = Math.max(min, Math.min(hero.width - w - 40, icon.left + icon.width / 2 - hero.left - w / 2));
+    lens.style.setProperty("--lens-left", left + "px");
+    // 線：メニューバーのみまもりんの上の両はしから、虫めがねの下の両はしへ
+    const L = lens.getBoundingClientRect();
+    const x = scrollX, y = scrollY;
+    const cx = L.left + L.width / 2 + x, cy = L.top + L.height / 2 + y, r = L.width / 2;
+    const pts = [
+      [icon.left + 6 + x, icon.top + 4 + y], [icon.left + 26 + x, icon.top + 4 + y],
+      [cx + r * 0.75, cy + r * 0.66], [cx - r * 0.75, cy + r * 0.66],
+    ];
+    zoom.setAttribute("width", document.documentElement.scrollWidth);
+    zoom.setAttribute("height", document.documentElement.scrollHeight);
+    cone.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
   };
   const watch = new ResizeObserver(aim);
   watch.observe(document.body);
+  addEventListener("resize", aim);
+  document.fonts?.ready.then(aim);
 
-    // メニューバーの時計（日本時間）
+  // メニューバーの時計（日本時間）
   const clock = $("[data-clock]");
   const tick = () => {
     clock.textContent = new Date().toLocaleString("ja-JP", {
