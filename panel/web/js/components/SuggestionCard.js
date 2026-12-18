@@ -25,7 +25,7 @@ function assignmentHtml(a) {
 //   疲れ・かなり疲れ・限界は、明後日より先の課題を出さない（#63）ので、「今日・明日〆切がないとき」になる
 const NO_ASSIGNMENT = {
   calm: "未来創造に取り組む",
-  slightly_tired: "課題ぜんぶ片付いてる！ほんとにえらい！",
+  slightly_tired: "未来創造に取り組んでみよう",
   tired: "今日・明日〆切の課題はなし！ちゃんと進めててえらい！",
   very_tired: "キリのいいところで休憩しよう",
   exhausted: "休憩しよう",
