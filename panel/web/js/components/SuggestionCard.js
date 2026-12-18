@@ -21,6 +21,25 @@ function assignmentHtml(a) {
     </button>`;
 }
 
+// 課題のカードがないとき（12/18）：課題の代わりに、段階ごとの一言を出す。リンクはなし（押しても何も開かない）
+//   疲れ・かなり疲れ・限界は、明後日より先の課題を出さない（#63）ので、「今日・明日〆切がないとき」になる
+const NO_ASSIGNMENT = {
+  calm: "未来創造に取り組む",
+  slightly_tired: "未来創造に取り組んでみよう",
+  tired: "今日・明日〆切の課題はなし！ちゃんと進めててえらい！",
+  very_tired: "キリのいいところで休憩しよう",
+  exhausted: "休憩しよう",
+};
+
+function noAssignmentHtml(suggestion) {
+  const text = NO_ASSIGNMENT[suggestion.level];
+  if (suggestion.assignment || !text) return "";
+  return `
+    <div class="suggestion-card__assignment suggestion-card__idle">
+      <span class="suggestion-card__assignment-course">${esc(text)}</span>
+    </div>`;
+}
+
 // もうすぐ始まるカレンダーの予定（#37）
 function nextEventHtml(e) {
   if (!e) return "";
@@ -42,6 +61,7 @@ export function renderSuggestionCard(el, { suggestion }, onOpenAssignment) {
       <p class="suggestion-card__head"><span class="suggestion-card__label">今やるなら</span><span class="suggestion-card__title">${esc(kinds[suggestion.kind] || suggestion.title)}</span></p>
       ${nextEventHtml(suggestion.nextEvent)}
       ${assignmentHtml(suggestion.assignment)}
+      ${noAssignmentHtml(suggestion)}
     </div>
   `;
   const assignment = el.querySelector(".suggestion-card__assignment");
