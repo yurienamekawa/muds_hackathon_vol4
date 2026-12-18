@@ -108,6 +108,11 @@ a { color: inherit; }
 .use { padding: 20px; border-radius: 24px; background: var(--sage-soft); border: 3px solid var(--text); box-shadow: 0 8px 0 var(--text); }
 .use__title { margin: 0 0 4px; font-size: 22px; font-weight: 800; }
 .use__lead { margin: 0 0 14px; font-size: 14px; color: var(--sub); }
+.use__sub { margin: 18px 0 4px; font-size: 16px; font-weight: 800; }
+.connect { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.connect li { padding: 10px 12px 10px 50px; border-radius: 16px; background: var(--card); font-size: 13px; line-height: 1.5; }   /* 入れ方の手順と同じ見た目 */
+.connect li { padding: 10px 12px; font-size: 13px; color: var(--sub); }
+.connect b { display: block; color: var(--text); font-size: 14px; }
 .download { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 16px; }
 .howto { list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 0; padding: 0; }
 .howto li { counter-increment: s; position: relative; padding: 10px 12px 10px 50px; border-radius: 16px; background: var(--card); font-size: 13px; line-height: 1.5; }
