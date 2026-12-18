@@ -8,6 +8,8 @@ const API_BASE = "http://127.0.0.1:8765";
 const params = new URLSearchParams(location.search);
 export const MOCK = params.get("mock") === "1";
 const MOCK_STATE = params.get("mock_state") || "score";
+// 体験モード（#53。.app の「体験モードで見る」）：?mock=1&trial=1。今の段階はメニューバーの子に合わせる（/demo/now）
+export const TRIAL = MOCK && params.get("trial") === "1";
 
 export class ApiError extends Error {
   constructor(code, message) {
@@ -155,7 +157,34 @@ export async function resumeRecording() {
 const MIN = 60_000;
 let mockRecording = true;
 
+// 体験モードのとき、メニューバーの子と同じ段階・スコア・提案（/demo/now）を仮のデータに上書きする
+async function trialMock(method, path, body) {
+  const data = await mockBase(method, path, body);
+  const base = path.split("?")[0];
+  if (!["/status", "/suggestion", "/history"].includes(base)) return data;
+  let now;
+  try {
+    now = await (await fetch("/demo/now", { cache: "no-store" })).json();
+  } catch (e) {
+    return data;                    // 取れなければ、いつもの仮のデータのまま
+  }
+  if (base === "/status") return { ...data, score: now.score, level: now.level, reason: now.reason };
+  if (base === "/suggestion") return { level: now.level, suggestion: now.suggestion };
+  // 今日の推移：形はそのままで、最後が今の子のスコアになるように全体を伸び縮みさせる
+  if (!data.length) return data;
+  const levels = ["calm", "slightly_tired", "tired", "very_tired", "exhausted"];
+  const ratio = now.score / (data[data.length - 1].score || 1);
+  return data.map((row, i) => {
+    const score = i === data.length - 1 ? now.score : Math.max(0, Math.min(100, Math.round(row.score * ratio)));
+    return { ...row, score, level: i === data.length - 1 ? now.level : levels[Math.min(4, Math.floor(score / 20))] };
+  });
+}
+
 function mock(method, path, body) {
+  return TRIAL ? trialMock(method, path, body) : mockBase(method, path, body);
+}
+
+function mockBase(method, path, body) {
   const now = Date.now();
   const base = path.split("?")[0];
   if (MOCK_STATE === "offline") return Promise.reject(new ApiError("offline", "本体につながりません（仮のデータ）"));

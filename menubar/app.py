@@ -62,6 +62,38 @@ def demo_status(idx: int, trial: bool = False) -> dict:
     }
 
 
+# 体験モードのパネルに出す「今の疲れの理由」（仮）。メニューバーの子の段階に合わせる
+TRIAL_REASONS = {
+    "calm": "普段どおりのリズムで打てています",
+    "slightly_tired": "普段より手が止まることが少し多め",
+    "tired": "普段より打ち間違いが多め",
+    "very_tired": "普段より打ち間違いが多く、リズムも乱れています",
+    "exhausted": "打ち間違い・リズムの乱れ・手が止まる回数が、どれも普段よりかなり多め",
+}
+
+
+def trial_panel_now(status: dict, now: int | None = None) -> dict:
+    """体験モードのパネル用（/demo/now）。メニューバーの子と同じ段階の、スコア・理由・提案を返す。
+
+    提案は本物と同じ関数（core.analysis.suggest）で作るので、段階ごとの言葉も本物と同じになる。
+    課題と予定は仮のもの（〆切まで5時間のレポート、40分後のゼミ）。"""
+    from core.analysis import suggest
+
+    now = now if now is not None else now_ms()
+    level = status["level"]
+    kind = config.SUGGEST_BY_LEVEL[level]
+    assignments = [{"id": "trial-1", "title": "レポート第3回（回帰分析）", "course": "統計学Ⅱ",
+                    "due_ms": now + 5 * 3_600_000, "link": "https://classroom.google.com/", "submitted": False}]
+    events = [{"id": "trial-e1", "title": "ゼミ", "start_ms": now + 40 * 60_000, "end_ms": now + 130 * 60_000}]
+    card = {
+        "id": 1, "level": level, "shown_ms": now, "tried": False,
+        **{k: v for k, v in suggest._card(kind).items()},
+        "assignment": suggest.pick_assignment(level, assignments, now),
+        "next_event": suggest.pick_next_event(level, events, now),
+    }
+    return {"level": level, "score": status["score"], "reason": TRIAL_REASONS.get(level), "suggestion": card}
+
+
 def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0):
     """API を呼ぶ。つながらなければ None。"""
     data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
@@ -84,12 +116,32 @@ class _QuietStaticHandler(SimpleHTTPRequestHandler):
         pass
 
 
-class DemoPanelServer:
-    """デモのポップオーバー用に、モックUIをローカル配信する。"""
+class _DemoHandler(_QuietStaticHandler):
+    """panel/web を配る。体験モードでは /demo/now で、メニューバーの子と同じ段階を返す。"""
 
-    def __init__(self, trial: bool = False) -> None:
+    now_fn = None      # 今の段階を返す関数（DemoPanelServer が入れる）
+
+    def do_GET(self) -> None:
+        if self.path.split("?")[0] == "/demo/now" and self.now_fn is not None:
+            body = json.dumps(trial_panel_now(self.now_fn()), ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        super().do_GET()
+
+
+class DemoPanelServer:
+    """デモのポップオーバー用に、モックUIをローカル配信する。
+    now_fn（今の /status の代わりを返す関数）があれば、パネルもメニューバーの子と同じ段階を出す（体験モード #53）。"""
+
+    def __init__(self, trial: bool = False, now_fn=None) -> None:
         self.trial = trial
-        handler = partial(_QuietStaticHandler, directory=str(PANEL_WEB_DIR))
+        handler_cls = type("DemoHandler", (_DemoHandler,), {"now_fn": staticmethod(now_fn) if now_fn else None})
+        handler = partial(handler_cls, directory=str(PANEL_WEB_DIR))
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever, name="demo-panel", daemon=True)
@@ -108,13 +160,13 @@ class DemoPanelServer:
 class Popover:
     """アイコンの真下に出す吹き出し。中に panel/web を表示する。"""
 
-    def __init__(self, button, demo: bool = False, trial: bool = False) -> None:
+    def __init__(self, button, demo: bool = False, trial: bool = False, now_fn=None) -> None:
         from AppKit import NSPopover, NSViewController
         from Foundation import NSMakeRect
         from WebKit import WKWebView, WKWebViewConfiguration, WKWebsiteDataStore
 
         self.button = button
-        self.demo_server = DemoPanelServer(trial=trial) if demo else None
+        self.demo_server = DemoPanelServer(trial=trial, now_fn=now_fn) if demo else None
         w, h = PANEL_SIZE
         conf = WKWebViewConfiguration.alloc().init()
         # 画面のファイルをディスクに覚えない（pull やブランチの切り替えのあと、パネルだけ古い画面になるのを防ぐ）
@@ -274,7 +326,8 @@ class MenubarApp(rumps.App):
             button.setTarget_(self._handler)
             button.setAction_("clicked:")
             button.sendActionOn_((1 << 2) | (1 << 4))  # 左ボタンを離した・右ボタンを離した
-            self.popover = Popover(button, demo=self._demo, trial=self.trial)
+            self.popover = Popover(button, demo=self._demo, trial=self.trial,
+                                   now_fn=lambda: self._fetch_status(False))   # パネルも今の子と同じ段階にする
         except Exception:
             log.exception("パネルの準備ができませんでした。クリックでメニューを出します")
             if self._ns_menu is not None:
