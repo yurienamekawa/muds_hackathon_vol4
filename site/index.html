@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>みまもりん（仮）体験版</title>
-  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。スライドのように3枚が横に切り替わる。1枚目はメニューバー風の画面でキャラクターが8秒ごとに元気から限界まで変わり、本物と同じパネルも仮のデータで動く。2枚目は気づく・提案する・見通すの3つの機能をアニメーションで見せ、3枚目は Mac 版のダウンロードと入れ方。">
+  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。1画面に3列で、まん中のメニューバー風の画面でキャラクターが8秒ごとに元気から限界まで変わり、本物と同じパネルも仮のデータで動く。右に説明と段階のボタン、左に Mac 版のダウンロードと入れ方。">
   <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん（仮）」の体験版。ダウンロードなしで、ブラウザだけで触れます。">
   <link rel="icon" href="img/calm.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,38 +13,33 @@
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-  <!-- 上の帯：ロゴと、スライドの切り替え -->
   <header class="bar">
-    <a class="bar__logo" href="#try"><img data-mimamorin alt="">みまもりん<small>（仮）</small></a>
-    <nav class="bar__nav" aria-label="スライド">
-      <a class="bar__dot" href="#try" data-go="0">体験</a>
-      <a class="bar__dot" href="#features" data-go="1">できること</a>
-      <a class="bar__dot" href="#mac" data-go="2">Mac で使う</a>
-    </nav>
+    <span class="bar__logo"><img data-mimamorin alt="">みまもりん<small>（仮）</small></span>
+    <p class="bar__notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
   </header>
 
-  <main class="deck" data-deck>
-    <!-- 1枚目：体験（開いた瞬間から動く） -->
-    <section id="try" class="slide slide--try" aria-label="体験">
-      <div class="try__text">
-        <p class="catch">休むのだいじ！！</p>
-        <h1 class="title">疲れに気づく、<br>メニューバーの相棒。</h1>
-        <p class="lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる Mac のアプリです。</p>
-        <div class="buddy">
-          <img class="buddy__img" data-mimamorin data-bounce alt="">
-          <div class="buddy__talk">
-            <p class="buddy__level"><span data-level-label>元気</span> <b data-score>10</b></p>
-            <p class="buddy__bubble" data-bubble></p>
-          </div>
-        </div>
-        <ol class="steps" data-steps></ol>
-        <div class="try__controls">
-          <button class="pill" type="button" data-play>一時停止</button>
-          <span class="hint">段階を押すと、そこへ移ります</span>
-        </div>
-        <p class="notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
-      </div>
+  <main class="page">
+    <!-- 左：本物の Mac のメニューバーで使う（.app） -->
+    <section class="use" aria-label="Mac で使う">
+      <h2 class="use__title">Mac のメニューバーで使う</h2>
+      <p class="use__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、メニューバーにみまもりんが出ます。</p>
+      <p class="download">
+        <a class="pill pill--dark" data-download>.app をダウンロード（zip）</a>
+        <span class="hint" data-download-meta>M1 以降の Mac 向け</span>
+      </p>
+      <ol class="howto">
+        <li><b>入れる</b>zip を開いて、<code>fatigue-log</code> を「アプリケーション」フォルダへ</li>
+        <li><b>「このまま開く」</b>「開けません」と出たら、システム設定 → プライバシーとセキュリティ の下のほうで押す</li>
+        <li><b>「体験モードで見る」</b>最初の画面で押すと、すぐメニューバーに出ます。本気で使うなら「同意して始める」</li>
+      </ol>
+      <details class="trouble">
+        <summary>「壊れているため開けません」と出たとき</summary>
+        <p>「キャンセル」を押して（ゴミ箱には入れない）、ターミナルでこの1行を打つと開けます。</p>
+        <p class="cmd"><code data-cmd>xattr -cr /Applications/fatigue-log.app</code><button class="pill" type="button" data-copy>コピー</button></p>
+      </details>
+    </section>
 
+    <!-- まん中：Mac の画面の見本（メニューバーと本物のパネル） -->
       <div class="mac" aria-label="Mac の画面の見本">
         <div class="menubar">
           <span class="menubar__apple" aria-hidden="true"></span>
@@ -64,68 +59,28 @@
           </div>
         </div>
       </div>
-      <button class="next" type="button" data-go="1">できること →</button>
-    </section>
 
-    <!-- 2枚目：できること -->
-    <section id="features" class="slide slide--features" aria-label="できること">
-      <h2 class="slide__title">みまもりんが、やってくれること</h2>
-      <div class="cards">
-        <article class="card card--notice">
-          <p class="card__num">1</p>
-          <h3>疲れに<em>気づく</em></h3>
-          <div class="keys" aria-hidden="true">
-            <span>あ</span><span>し</span><span>た</span><span class="keys__del">⌫</span><span>の</span><span class="keys__del">⌫</span><span>…</span>
+    <!-- 右：説明と、段階のボタン -->
+      <section class="about" aria-label="みまもりん">
+        <p class="catch">休むのだいじ！！</p>
+        <h1 class="title">疲れに気づく、<br>メニューバーの相棒。</h1>
+        <p class="lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる Mac のアプリです。</p>
+        <div class="buddy">
+          <img class="buddy__img" data-mimamorin data-bounce alt="">
+          <div class="buddy__talk">
+            <p class="buddy__level"><span data-level-label>元気</span> <b data-score>10</b></p>
+            <p class="buddy__bubble" data-bubble></p>
           </div>
-          <p>打ち間違い・打つリズム・手が止まる回数を、<b>普段の自分</b>と比べて 0〜100 のスコアにします。</p>
-        </article>
-        <article class="card card--suggest">
-          <p class="card__num">2</p>
-          <h3>今に合う作業を<em>1つ提案</em></h3>
-          <div class="ticker" aria-hidden="true">
-            <div class="ticker__list">
-              <p style="--c: var(--calm)">深く考える作業</p>
-              <p style="--c: var(--slightly_tired)">考える・まとめる作業</p>
-              <p style="--c: var(--tired)">手を動かす作業</p>
-              <p style="--c: var(--very_tired)">片付ける作業</p>
-              <p style="--c: var(--exhausted)">休む</p>
-              <p style="--c: var(--calm)">深く考える作業</p>
-            </div>
-          </div>
-          <p>元気なら難しいことを、疲れてきたら手を動かす作業を、限界なら「休む」。〆切の近い<b>クラスルームの課題</b>も一緒に出します。</p>
-        </article>
-        <article class="card card--forecast">
-          <p class="card__num">3</p>
-          <h3>疲れやすい時間が<em>わかる</em></h3>
-          <div class="bars" aria-hidden="true" data-bars></div>
-          <p>記録がたまると、自分の「疲れ方のタイプ」と、疲れやすい時間、明日の疲れの予測が見られます。</p>
-        </article>
-      </div>
-      <p class="privacy">打った文字・画面・サイトの URL は取りません。記録はあなたの Mac の中にだけ残ります。</p>
-      <button class="next" type="button" data-go="2">Mac で使う →</button>
-    </section>
-
-    <!-- 3枚目：Mac で使う（おまけ） -->
-    <section id="mac" class="slide slide--mac" aria-label="Mac で使う">
-      <h2 class="slide__title">本物の Mac のメニューバーで使う</h2>
-      <p class="slide__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、メニューバーにみまもりんが出ます。</p>
-      <p class="download">
-        <a class="pill pill--dark" data-download>.app をダウンロード（zip）</a>
-        <span class="hint" data-download-meta>M1 以降の Mac 向け</span>
-      </p>
-      <ol class="howto">
-        <li><b>入れる</b>zip を開いて、<code>fatigue-log</code> を「アプリケーション」フォルダへ</li>
-        <li><b>「このまま開く」</b>「開けません」と出たら、システム設定 → プライバシーとセキュリティ の下のほうで押す</li>
-        <li><b>「体験モードで見る」</b>最初の画面で押すと、すぐメニューバーに出ます。本気で使うなら「同意して始める」</li>
-      </ol>
-      <details class="trouble">
-        <summary>「壊れているため開けません」と出たとき</summary>
-        <p>「キャンセル」を押して（ゴミ箱には入れない）、ターミナルでこの1行を打つと開けます。</p>
-        <p class="cmd"><code data-cmd>xattr -cr /Applications/fatigue-log.app</code><button class="pill" type="button" data-copy>コピー</button></p>
-      </details>
-      <p class="foot">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
-    </section>
+        </div>
+        <ol class="steps" data-steps></ol>
+        <div class="try__controls">
+          <button class="pill" type="button" data-play>一時停止</button>
+          <span class="hint">段階を押すと、そこへ移ります</span>
+        </div>
+      </section>
   </main>
+
+  <p class="foot">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>
 
   <script src="js/demo.js"></script>
 </body>

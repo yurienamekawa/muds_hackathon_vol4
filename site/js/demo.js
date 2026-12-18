@@ -1,4 +1,4 @@
-// 体験版：みまもりん（仮）が8秒ごとに疲れていく様子を見せる。スライドの切り替えもここ。
+// 体験版：みまもりん（仮）が8秒ごとに疲れていく様子を見せる。
 // 数字はすべてダミー。キーボードやマウスの操作は何も読まないし、どこにも送らない。
 //
 // パネルは本物の panel/web を、体験モード（?mock=1&trial=1&web=1）で動かす。
@@ -20,9 +20,6 @@
     { id: "very_tired", label: "かなり疲れ", score: 72, bubble: "そろそろ軽い作業で区切りをつけよう" },
     { id: "exhausted", label: "限界", score: 90, bubble: "もう限界…少し画面から離れよう" },
   ];
-  // 「疲れやすい時間」の見本（9時〜20時。0〜3 の濃さ。パネルの見本と同じ形）
-  const PEAKS = [1, 1, 2, 2, 1, 3, 4, 4, 3, 2, 2, 3];
-
   const $ = (sel) => document.querySelector(sel);
   const $all = (sel) => Array.from(document.querySelectorAll(sel));
   const panel = $("[data-panel]");
@@ -48,10 +45,6 @@
     show(Number(b.dataset.step));
     restartTimer();
   });
-
-  // 疲れやすい時間の棒
-  $("[data-bars]").innerHTML = PEAKS.map((v, i) =>
-    `<span class="${v === 4 ? "is-peak" : ""}" style="height:${25 + v * 18}%;animation-delay:${i * 0.12}s"></span>`).join("");
 
   function drawCharacter() {
     const src = `img/${LEVELS[index].id}${frame ? "_2" : ""}.svg`;
@@ -140,38 +133,7 @@
   tick();
   setInterval(tick, 10_000);
 
-  // スライドの切り替え（上のボタン・「次へ」・左右の矢印キー・横スワイプ）
-  const deck = $("[data-deck]");
-  const slides = $all(".slide");
-  const dots = $all(".bar__dot");
-  let current = 0;
-  const go = (i) => {
-    current = Math.max(0, Math.min(slides.length - 1, i));
-    slides[current].scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest", inline: "start" });
-  };
-  $all("[data-go]").forEach((el) => el.addEventListener("click", (e) => {
-    e.preventDefault();
-    go(Number(el.dataset.go));
-  }));
-  addEventListener("keydown", (e) => {
-    if (e.target.closest("input, textarea")) return;
-    if (e.key === "ArrowRight") go(current + 1);
-    if (e.key === "ArrowLeft") go(current - 1);
-  });
-  // 今どのスライドを見ているか（上のボタンと、アドレスの #try / #features / #mac）
-  const seen = new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      if (!en.isIntersecting) return;
-      current = slides.indexOf(en.target);
-      dots.forEach((d, i) => d.setAttribute("aria-current", String(i === current)));
-      history.replaceState(null, "", "#" + en.target.id);
-    });
-  }, { root: deck, threshold: 0.6 });
-  slides.forEach((s) => seen.observe(s));
-  const start = slides.findIndex((s) => "#" + s.id === location.hash);
-  if (start > 0) deck.scrollLeft = start * deck.clientWidth;
-
-  // .app のダウンロード（3枚目）
+  // .app のダウンロード（左の列）
   const dl = $("[data-download]");
   if (DOWNLOAD_URL) {
     dl.href = DOWNLOAD_URL;
