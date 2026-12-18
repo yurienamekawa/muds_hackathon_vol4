@@ -26,12 +26,12 @@ button { font: inherit; cursor: pointer; }
 
 /* パネルは上下にだけ動く。幅は窓に合わせ、左右には動かない（トラックパッドの横スワイプでもぶれない） */
 html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-behavior: none; }
-.panel { width: 100%; max-width: 360px; height: 100vh; max-height: 560px; padding: 13px; display: flex; flex-direction: column; gap: 8px;
+.panel { width: 100%; max-width: 360px; height: 100vh; max-height: 550px; padding: 13px; display: flex; flex-direction: column; gap: 8px;
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; overflow-wrap: anywhere; }
 .panel > * { min-width: 0; }
 .panel__view { display: flex; flex-direction: column; gap: 8px; }
 .panel__loading { color: var(--sub); }
-.panel__footer { margin-top: auto; display: flex; justify-content: flex-end; }
+.panel__footer { display: flex; justify-content: flex-end; }   /* 上のカードとのすき間は、ほかと同じ 8px（.panel の gap） */
 .panel__pause { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; }
 
 .status-message, .score-card, .reason-button__button, .today-chart, .suggestion-card, .ruler__item {
