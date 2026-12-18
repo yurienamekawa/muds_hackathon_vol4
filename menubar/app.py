@@ -22,6 +22,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import threading
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -38,6 +39,7 @@ log = logging.getLogger(__name__)
 API = "http://127.0.0.1:8765"
 REFRESH_S = 60
 DEMO_SWITCH_S = 4.0
+STARTING_GRACE_S = 300         # .app を開いてから、記録の本体がまだ答えなくてもバツを出さない時間（秒）
 TRIAL_SWITCH_S = 8.0          # 体験モードの子の切り替え（ゆっくりめ。審査員がメニューを見ている間に変わりすぎない）
 TRIAL_LINE = "体験モード中（記録していません）"
 START_TITLE = "記録を始める…"
@@ -383,6 +385,7 @@ class MenubarApp(rumps.App):
         self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item,
                      *([self.start_item] if self.start_item else []), *extra, None, self.quit_item]
         self.recording = True
+        self._launched = time.monotonic()
         self.popover: Popover | None = None
         self._ns_menu = None
         self._template = False
@@ -508,7 +511,12 @@ class MenubarApp(rumps.App):
                 "score": score, "level": self._mock_level, "reason": f"プレビュー表示（--level {self._mock_level}）",
                 "pending": False, "baseline_ready": True, "recording": True,
             }
-        return call("GET", "/status")
+        status = call("GET", "/status")
+        if status is None and self.app_mode and time.monotonic() - self._launched < STARTING_GRACE_S:
+            # .app を開いた直後：記録の本体が立ち上がるまで（数十秒〜数分）、バツではなく立ってる子を出す（12/19）
+            return {"score": None, "level": config.START_LEVEL, "reason": "記録を始めています…",
+                    "pending": True, "held": "start", "baseline_ready": True, "recording": True}
+        return status
 
     def refresh(self, _sender) -> None:
         view = render(self._fetch_status(_sender is not None))

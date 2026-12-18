@@ -69,8 +69,15 @@ export function renderTodayChart(el, { history }) {
   const points = rows.filter((row) => row.score != null);
   chart?.destroy();
   chart = null;
-  el.hidden = points.length < 2;
-  if (points.length < 2) return (el.innerHTML = "");
+  el.hidden = false;
+  if (points.length < 2) {
+    // まだ点が少ないとき（使い始めた直後など）も、枠は出しておく（12/19。グラフが抜けて見えないように）
+    animated = false;
+    el.innerHTML = `
+      <p class="today-chart__title">今日の推移</p>
+      <div class="today-chart__plot today-chart__empty"><p>使っていると、ここに今日の疲れの変化が出ます</p></div>`;
+    return;
+  }
 
   el.innerHTML = `
     <p class="today-chart__title">今日の推移</p>
