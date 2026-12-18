@@ -1,0 +1,152 @@
+[
+ {
+  "level": "calm",
+  "score": 10.0,
+  "reason": "普段どおりのリズムで打てています",
+  "suggestion": {
+   "id": 1,
+   "level": "calm",
+   "shown_ms": 0,
+   "tried": false,
+   "kind": "deep",
+   "title": "深く考える作業",
+   "detail": "頭がいちばん冴えている今は、難しいことや新しいことに向いています",
+   "examples": [
+    "レポートの構成を考える",
+    "難しい問題を解く",
+    "新しいことを学ぶ"
+   ],
+   "assignment": {
+    "id": "trial-1",
+    "title": "レポート第3回（回帰分析）",
+    "course": "統計学Ⅱ",
+    "due_ms": 18000000,
+    "hours_left": 5.0,
+    "urgent": true,
+    "link": "https://classroom.google.com/",
+    "message": "〆切が近いです。頭が冴えている今のうちに仕上げましょう"
+   },
+   "next_event": null
+  }
+ },
+ {
+  "level": "slightly_tired",
+  "score": 30.0,
+  "reason": "普段より手が止まることが少し多め",
+  "suggestion": {
+   "id": 1,
+   "level": "slightly_tired",
+   "shown_ms": 0,
+   "tried": false,
+   "kind": "think",
+   "title": "考える・まとめる作業",
+   "detail": "落ち着いて考えられる状態です。書く・まとめる作業がはかどります",
+   "examples": [
+    "考察を書く",
+    "資料の文章をまとめる",
+    "調べたことを整理する"
+   ],
+   "assignment": {
+    "id": "trial-1",
+    "title": "レポート第3回（回帰分析）",
+    "course": "統計学Ⅱ",
+    "due_ms": 18000000,
+    "hours_left": 5.0,
+    "urgent": true,
+    "link": "https://classroom.google.com/",
+    "message": "〆切が近いです。落ち着いている今のうちに進めましょう"
+   },
+   "next_event": null
+  }
+ },
+ {
+  "level": "tired",
+  "score": 52.4,
+  "reason": "普段より打ち間違いが多め",
+  "suggestion": {
+   "id": 1,
+   "level": "tired",
+   "shown_ms": 0,
+   "tried": false,
+   "kind": "hands_on",
+   "title": "手を動かす作業",
+   "detail": "決まった手順で進められる作業がはかどる状態です",
+   "examples": [
+    "図やグラフを作る",
+    "コードを書き写す・直す",
+    "資料の見た目を整える"
+   ],
+   "assignment": {
+    "id": "trial-1",
+    "title": "レポート第3回（回帰分析）",
+    "course": "統計学Ⅱ",
+    "due_ms": 18000000,
+    "hours_left": 5.0,
+    "urgent": true,
+    "link": "https://classroom.google.com/",
+    "message": "〆切が近いです。手順が決まっている部分から進めましょう"
+   },
+   "next_event": null
+  }
+ },
+ {
+  "level": "very_tired",
+  "score": 72.0,
+  "reason": "普段より打ち間違いが多く、リズムも乱れています",
+  "suggestion": {
+   "id": 1,
+   "level": "very_tired",
+   "shown_ms": 0,
+   "tried": false,
+   "kind": "tidy",
+   "title": "片付ける作業",
+   "detail": "疲れが出ています。軽い作業で区切りをつけましょう",
+   "examples": [
+    "メールやチャットの返信",
+    "ファイルの整理",
+    "明日やることを書き出す"
+   ],
+   "assignment": {
+    "id": "trial-1",
+    "title": "レポート第3回（回帰分析）",
+    "course": "統計学Ⅱ",
+    "due_ms": 18000000,
+    "hours_left": 5.0,
+    "urgent": true,
+    "link": "https://classroom.google.com/",
+    "message": "〆切が近いです。まずは提出できる形にするところまで進めましょう"
+   },
+   "next_event": null
+  }
+ },
+ {
+  "level": "exhausted",
+  "score": 90.0,
+  "reason": "打ち間違い・リズムの乱れ・手が止まる回数が、どれも普段よりかなり多め",
+  "suggestion": {
+   "id": 1,
+   "level": "exhausted",
+   "shown_ms": 0,
+   "tried": false,
+   "kind": "rest",
+   "title": "休む",
+   "detail": "かなり疲れています。少し画面から離れましょう",
+   "examples": [
+    "5分目を閉じる",
+    "水を飲む",
+    "少し歩く"
+   ],
+   "assignment": {
+    "id": "trial-1",
+    "title": "レポート第3回（回帰分析）",
+    "course": "統計学Ⅱ",
+    "due_ms": 18000000,
+    "hours_left": 5.0,
+    "urgent": true,
+    "link": "https://classroom.google.com/",
+    "message": "最低限で出しましょう。疲れでミスが出やすいので、提出前に見直しを"
+   },
+   "next_event": null
+  }
+ }
+]

@@ -2,7 +2,7 @@
 // 部品は「データを受け取って描くだけ」。ボタンが押されたら store の actions を呼ぶ。
 
 import { actions, subscribe } from "./store.js";
-import { MOCK } from "./api.js";
+import { MOCK, WEB, setWebNow } from "./api.js";
 import { renderStatusMessage } from "./components/StatusMessage.js";
 import { renderScoreCard } from "./components/ScoreCard.js";
 import { renderTodayChart } from "./components/TodayChart.js";
@@ -34,8 +34,20 @@ if (MOCK) {
   tag.className = "panel__mock";
   // 体験モード（#53。.app で「体験モードで見る」を選んだとき）は、審査員にもわかる言葉にする
   const trial = new URLSearchParams(location.search).get("trial") === "1";
-  tag.textContent = trial ? "体験モード：仮のデータです" : "仮のデータで表示中（?mock=1）";
+  tag.textContent = WEB ? "体験版：仮のデータです（何も記録していません）"
+    : trial ? "体験モード：仮のデータです" : "仮のデータで表示中（?mock=1）";
   document.querySelector(".panel").prepend(tag);
+  // Web の体験版は、ページの中の決まった大きさの枠に入れるので、すき間をつめてスクロールしなくていいようにする
+  if (WEB) document.querySelector(".panel").classList.add("panel--web");
+}
+
+// Web の体験版（site/）：ページから今の段階が送られてきたら、画面を変える。同じサイトから来たものだけ受け取る
+if (WEB) {
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== "mimamorin-now") return;
+    setWebNow(e.data.now);
+    actions.refresh();
+  });
 }
 
 $("pause").onclick = () => actions.togglePause();

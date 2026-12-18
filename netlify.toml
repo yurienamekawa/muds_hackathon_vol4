@@ -1,0 +1,19 @@
+# 体験版のサイト（site/。#54）を Netlify に置くときの設定。くわしくは docs/site.md
+#
+# base を site/ にしているのは、Netlify がリポジトリの一番上の requirements.txt を見つけると
+# Python の部品（Mac 専用の pyobjc など）を入れようとして、ビルドが失敗するから。
+# サイトを作るのに Python はいらないので、requirements.txt のない site/ から始める。
+# command と publish は base（site/）から見た場所。build_site.sh はリポジトリの一番上に _site/ を作る。
+[build]
+  base = "site"
+  command = "bash ../scripts/build_site.sh"
+  publish = "../_site"
+
+# 「Powered by Netlify」のバッジを出さない（Netlify の画面に消す設定が出てこないため）。
+# Netlify はバッジをインラインのスクリプトで入れるので、サイト全体でインラインのスクリプトを許さないようにして止める
+# （ページもパネルも、自分のファイルのスクリプトしか使わない）。
+# https://docs.netlify.com/manage/projects/powered-by-netlify-badge/
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "script-src 'self'"
