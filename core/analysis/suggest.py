@@ -15,7 +15,9 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -48,18 +50,75 @@ def _connect(db_path: Path | str | None) -> sqlite3.Connection:
 
 
 def suggest(level: str, user_id: str | None = None, db_path: Path | str | None = None,
-            now: int | None = None) -> dict | None:
+            now: int | None = None, *, score: float | None = None) -> dict | None:
     """疲れの段階から提案を1つ返す。知らない段階（判定保留など）なら None。
 
     user_id を渡すと、出した提案を suggestions に残し、返す dict に id と shown_ms がつく。
     """
     if level not in config.SUGGEST_BY_LEVEL:
         return None
+    now = now if now is not None else now_ms()
+    card = _base_card(level, user_id, db_path, now)
+    return _with_classroom(card, level, now, score)
+
+
+# 明後日以降に追加する件数と、詳細欄で提案する最初の一歩。
+_STEPS = {
+    "calm": (3, "難しいところから進めて、最後に提出内容を見直しましょう。"),
+    "slightly_tired": (2, "必要な内容を整理して、ひとつずつ進めましょう。"),
+    "tired": (1, "まずは手順が決まっている部分を5分だけ進めましょう。"),
+    "very_tired": (0, "提出に必要な項目を確認して、残っている作業を絞りましょう。"),
+    "exhausted": (0, "まず締め切りと提出状況を確認しましょう。時間に余裕があれば少し休みましょう。"),
+}
+
+
+def _with_classroom(card: dict, level: str, now: int, score: float | None) -> dict:
+    """課題名は表示時だけ加え、記録・同期するデータには含めない。"""
+    try:
+        cache = json.loads((config.DATA_DIR / "classroom_cache.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return card
+    if not isinstance(cache, dict) or not isinstance(cache.get("assignments"), list) or level not in _STEPS:
+        return card
+
+    jst = timezone(timedelta(hours=9))
+    today = datetime.fromtimestamp(now / 1000, jst).date()
+    limit, step = _STEPS[level]
+    # 今日・明日はスコアに関係なく表示。明後日以降は25以下のみ。
+    if score is None or score > 25:
+        limit = 0
+    tasks = []
+    for item in cache["assignments"]:
+        if not isinstance(item, dict) or item.get("submitted"):
+            continue
+        due, title = item.get("due_ms"), item.get("title")
+        if not isinstance(due, int) or due < now or not isinstance(title, str) or not title.strip():
+            continue
+        try:
+            deadline = datetime.fromtimestamp(due / 1000, jst)
+        except (OverflowError, OSError, ValueError):
+            continue
+        days = (deadline.date() - today).days
+        label = ("今日", "明日")[days] if days < 2 else deadline.strftime("%m/%d")
+        tasks.append((due, days, f"{label} {deadline:%H:%M}〆切　{title}"))
+
+    if not tasks:
+        return card
+    tasks.sort()
+    urgent = sum(days < 2 for _, days, _ in tasks)
+    shown = [text for _, _, text in tasks[:urgent + limit]]
+    if not shown:
+        return card
+    # 既存UIは通常の種類では固定見出し、それ以外では title を使う。
+    title = shown[0] + (f"（ほか{urgent - 1}件）" if urgent > 1 else "")
+    return {**card, "kind": "assignment", "title": title, "detail": step, "examples": shown}
+
+
+def _base_card(level, user_id, db_path, now):
     kind = config.SUGGEST_BY_LEVEL[level]
     if user_id is None:
         return _card(kind, level=level)
 
-    now = now if now is not None else now_ms()
     conn = _connect(db_path)
     try:
         last = conn.execute(

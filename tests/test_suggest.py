@@ -67,3 +67,32 @@ class SuggestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClassroomSuggestionTest(unittest.TestCase):
+    def test_deadlines_and_fatigue(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from core import config
+        from core.analysis.suggest import suggest
+
+        now = 1767193200000  # 日本時間 2026/1/1 0時
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "DATA_DIR", Path(tmp)):
+            path = Path(tmp) / "classroom_cache.json"
+            tasks = [dict(title=str(h), due_ms=now + h * 3600000) for h in (96, 72, 48, 47, 3, -1)]
+            tasks.append(dict(title="提出済み", due_ms=now + 1000, submitted=True))
+            path.write_text(json.dumps({"assignments": tasks}))
+            for level, score, count in [
+                ("calm", 10, 5), ("slightly_tired", 25, 4), ("slightly_tired", 25.1, 2),
+                ("slightly_tired", 26, 2), ("tired", 55, 2), ("very_tired", 70, 2), ("exhausted", 100, 2),
+            ]:
+                card = suggest(level, now=now, score=score)
+                self.assertIn("今日 03:00", card["title"])
+                self.assertIn("明日 23:00", card["examples"][1])
+                self.assertEqual(len(card["examples"]), count)
+            path.write_text(json.dumps({"assignments": tasks[:3]}))
+            self.assertEqual(suggest("slightly_tired", now=now, score=25)["kind"], "assignment")
+            self.assertEqual(suggest("slightly_tired", now=now, score=26)["kind"], "think")
+            self.assertEqual(suggest("exhausted", now=now, score=100)["kind"], "rest")

@@ -179,7 +179,7 @@ class Service:
         fn = _optional("suggest", "suggest")
         if fn is None:
             return {"suggestion": None, "level": st["level"]}
-        s = fn(st["level"], user_id=self.user_id, db_path=self.db.path) or None
+        s = fn(st["level"], score=st["score"], user_id=self.user_id, db_path=self.db.path) or None
         return {"suggestion": s, "level": st["level"]}
 
     def try_suggestion(self, body: dict) -> dict:
