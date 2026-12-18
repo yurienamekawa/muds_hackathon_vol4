@@ -15,8 +15,8 @@ function assignmentHtml(a) {
   return `
     <button class="suggestion-card__assignment${a.urgent ? " is-urgent" : ""}" type="button"
             aria-label="${esc(`${a.course}の課題、〆切まで${timeLeftText(a.hoursLeft)}。クラスルームで開く`)}">
-      <span class="suggestion-card__assignment-course">${esc(a.course)}</span>
-      <span class="suggestion-card__assignment-due">〆切まで${esc(timeLeftText(a.hoursLeft))}<span class="suggestion-card__assignment-open">開く ↗</span></span>
+      <span class="suggestion-card__assignment-main"><span class="suggestion-card__assignment-course">${esc(a.course)}</span><span class="suggestion-card__assignment-due">〆切まで${esc(timeLeftText(a.hoursLeft))}</span></span>
+      <span class="suggestion-card__assignment-open">クラスルームで開く ↗</span>
     </button>`;
 }
 

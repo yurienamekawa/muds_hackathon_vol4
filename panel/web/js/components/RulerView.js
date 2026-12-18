@@ -49,6 +49,7 @@ function renderForecast(canvas, forecast, labels) {
         { data: hours.map((h) => h.low), borderColor: "transparent", pointRadius: 0, fill: false, spanGaps: true },
         { data: hours.map((h) => h.high), borderColor: "transparent", pointRadius: 0, fill: { target: 0, above: "rgba(36, 88, 68, 0.12)" }, spanGaps: true },
         { data: hours.map((h) => h.mean), borderColor: "#245844", borderWidth: 2.5, borderDash: [6, 4], pointRadius: 0, tension: 0.3, fill: false, spanGaps: true },
+        { data: Array(HOURS.length).fill(forecast.threshold), borderColor: "#cc8594", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false },
         { data: hours.map((_, index) => index === peakIndex ? forecast.peak.score : null), borderColor: "#903e56", backgroundColor: "#903e56", pointRadius: 4, pointHoverRadius: 4, showLine: false },
       ],
     },
