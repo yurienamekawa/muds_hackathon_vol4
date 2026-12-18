@@ -88,7 +88,7 @@ function profileHtml(type) {
     </section>`;
 }
 
-// 疲れやすい時間（#64）：0〜24時を1本の帯にして、時間ごとの平均スコアをグラデーションでつなぐ。
+// 疲れやすい時間（#64）：0〜24時を12個の四角（1つ2時間）で出す。色は平均スコアの濃い・薄い。
 //   0点が白、100点がすごく濃い緑（まっすぐ比例）。ピークは決めない（山が2つある人もそのまま出る）。使っていない時間は灰色
 const NO_DATA = [214, 210, 199];                    // 使っていない時間（白＝0点と見分けられる灰色）
 const WHITE = [255, 255, 255];                      // 平均スコア 0
@@ -101,24 +101,36 @@ function shade(score) {
   return `rgb(${WHITE.map((c, k) => Math.round(c + (DEEP[k] - c) * t)).join(",")})`;
 }
 
-export function timesGradient(hours) {
-  const stops = hours.map((h, i) => `${shade(h.mean)} ${(((i + 0.5) / hours.length) * 100).toFixed(2)}%`);
-  return `linear-gradient(90deg, ${stops.join(", ")})`;
+// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その時間の中の平均スコアの平均
+//   （グラデーションにしたとき、その四角の中で一番多くなる色）。どの時間も使っていなければ灰色
+const HOURS_PER_BOX = 2;
+
+export function timeBoxes(hours) {
+  const boxes = [];
+  for (let i = 0; i < hours.length; i += HOURS_PER_BOX) {
+    const part = hours.slice(i, i + HOURS_PER_BOX);
+    const means = part.map((h) => h.mean).filter((v) => v != null);
+    boxes.push({
+      from: part[0].hour,
+      to: part[part.length - 1].hour + 1,
+      mean: means.length ? means.reduce((a, b) => a + b, 0) / means.length : null,
+    });
+  }
+  return boxes;
 }
 
 function timesHtml(peakHours) {
   const ready = peakHours.status === "ready";
-  const hours = peakHours.hours;
-  const strip = ready
-    ? `<div class="detail-times__strip" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい" style="background: ${timesGradient(hours)}"></div>`
-    : `<div class="detail-times__strip" style="background: rgb(${NO_DATA.join(",")})"></div>`;
+  const boxes = timeBoxes(peakHours.hours);
   const labels = ready
     ? `<span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>24時</span>`
     : `<span>0時</span><span>データをためています</span><span>24時</span>`;
   return `
     <section class="detail-times">
       <h3>疲れやすい時間</h3>
-      ${strip}
+      <div class="detail-times__bars" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい">
+        ${boxes.map((b) => `<span title="${b.from}〜${b.to}時" style="background: ${shade(ready ? b.mean : null)}"></span>`).join("")}
+      </div>
       <div class="detail-times__labels">${labels}</div>
     </section>`;
 }

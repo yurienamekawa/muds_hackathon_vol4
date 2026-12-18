@@ -93,7 +93,8 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .detail-profile__copy span { font-size: 11px; font-weight: 600; white-space: nowrap; }
 .detail-times { padding: 10px 12px 8px; }
 .detail-times h3, .detail-forecast__head h3 { margin: 0; font-size: 13px; }
-.detail-times__strip { height: 24px; margin-top: 7px; border-radius: 6px; }   /* 0〜24時の1本の帯（#64） */
+.detail-times__bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 7px; }   /* 0〜24時、1つ2時間（#64） */
+.detail-times__bars span { height: 24px; border-radius: 5px; }
 .detail-times__labels { display: flex; justify-content: space-between; margin-top: 5px; color: var(--sub); font-size: 10px; }
 .detail-forecast { padding: 10px 10px 6px; }
 .detail-forecast__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
