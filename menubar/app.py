@@ -75,6 +75,33 @@ def call_slack(method: str, path: str, body: dict | None = None) -> tuple[bool, 
         return False, "記録の本体が動いていません。起動してからもう一度試してください"
 
 
+def ask_dialog(title: str, message: str, buttons: list[str], default_answer: str | None = None) -> tuple[str, str] | None:
+    """Mac の標準のダイアログを出す（文字を打てて、⌘V で貼り付けられる）。(押したボタン, 入れた文字)。閉じたら None。"""
+    import subprocess
+
+    def q(t: str) -> str:
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    answer = f" default answer {q(default_answer)}" if default_answer is not None else ""
+    script = (
+        "tell me to activate\n"
+        f"set r to display dialog {q(message)}{answer} with title {q(title)} "
+        f"buttons {{{', '.join(q(b) for b in buttons)}}} default button {q(buttons[-1])}\n"
+        "set t to \"\"\n"
+        "try\n set t to text returned of r\nend try\n"
+        "return (button returned of r) & linefeed & t"
+    )
+    try:
+        out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except Exception:
+        log.exception("ダイアログを出せませんでした")
+        return None
+    if out.returncode != 0:
+        return None                       # 閉じた（Esc など）
+    button, _, text = out.stdout.rstrip("\n").partition("\n")
+    return button, text
+
+
 OFFLINE_HTML = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
 <h3>本体が動いていません</h3><p>ターミナルで <code>python -m core.main</code> を起動してください。</p></body></html>"""
 OFFLINE_HTML_APP = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
@@ -368,35 +395,37 @@ class MenubarApp(rumps.App):
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
 
     def slack_link(self, _sender) -> None:
-        """スマホ（Slack）につなぐ。メンバーIDを聞いて登録し、本人の Slack に「つなぐ」を送る。"""
+        """スマホ（Slack）につなぐ。メンバーIDを聞いて登録し、本人の Slack に「つなぐ」を送る。
+        メニューバーのアプリの入力欄は、文字を打てない・貼り付けられないことがあるので、Mac の標準のダイアログ（osascript）で聞く。"""
+        threading.Thread(target=self._slack_link_flow, daemon=True).start()   # 待っている間もメニューバーを止めない
+
+    def _slack_link_flow(self) -> None:
+        title = "スマホ（Slack）につなぐ"
         ok, status = call_slack("GET", "/slack/status")
         if not ok:
-            rumps.alert("スマホ（Slack）につなぐ", status)
+            ask_dialog(title, str(status), buttons=["閉じる"])
             return
         if status.get("linked"):
-            again = rumps.alert("スマホ（Slack）につなぐ",
-                                f"つないであります（{status.get('slack_user_id')}）。自己申告は Slack の DM にも届きます。",
-                                ok="閉じる", cancel="つなぐのをやめる")
-            if again == 0:
+            pressed = ask_dialog(title, f"つないであります（{status.get('slack_user_id')}）。\n自己申告は Slack の DM にも届きます。",
+                                 buttons=["つなぐのをやめる", "閉じる"])
+            if pressed and pressed[0] == "つなぐのをやめる":
                 ok, res = call_slack("POST", "/slack/unlink", {})
-                notify("スマホ（Slack）", "つなぐのをやめました" if ok else res)
+                ask_dialog(title, "つなぐのをやめました。これからは PC だけで聞きます" if ok else str(res), buttons=["閉じる"])
             return
-        window = rumps.Window(
-            title="スマホ（Slack）につなぐ",
-            message="自分の Slack のメンバーIDを貼ってください（U から始まる英数字）。\n"
-                    "Slack で自分のアイコン → プロフィール → ︙ → メンバーIDをコピー で出ます。",
-            default_text=status.get("slack_user_id") or "",
-            ok="つなぐ", cancel="やめる", dimensions=(260, 24),
+        pressed = ask_dialog(
+            title,
+            "自分の Slack のメンバーIDを貼ってください（U から始まる英数字）。\n"
+            "Slack で自分のアイコン → プロフィール → ︙ → メンバーIDをコピー で出ます。",
+            buttons=["やめる", "つなぐ"], default_answer=status.get("slack_user_id") or "",
         )
-        res = window.run()
-        if not res.clicked:
+        if not pressed or pressed[0] != "つなぐ":
             return
-        ok, out = call_slack("POST", "/slack/link", {"slack_user_id": res.text.strip()})
+        ok, out = call_slack("POST", "/slack/link", {"slack_user_id": pressed[1].strip()})
         if ok:
-            rumps.alert("スマホ（Slack）につなぐ",
-                        "Slack に「疲れログを、この Slack につなぎますか？」が届きます。\nスマホで「つなぐ」を押すと、つながります。")
+            ask_dialog(title, "Slack に「疲れログを、この Slack につなぎますか？」が届きます。\n"
+                              "スマホで「つなぐ」を押すと、つながります。", buttons=["閉じる"])
         else:
-            rumps.alert("スマホ（Slack）につなげませんでした", out)
+            ask_dialog("スマホ（Slack）につなげませんでした", str(out), buttons=["閉じる"])
 
     def toggle_pause(self, _sender) -> None:
         call("POST", "/recording/resume" if not self.recording else "/recording/pause")
