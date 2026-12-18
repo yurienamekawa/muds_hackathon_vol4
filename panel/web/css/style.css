@@ -59,6 +59,7 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .today-chart { padding: 10px 12px 7px; }
 .today-chart__title { margin: 0 0 2px; color: var(--sub); font-size: 11px; font-weight: 600; }
 .today-chart__plot { position: relative; height: 146px; }
+.today-chart__empty { display: flex; align-items: center; justify-content: center; color: var(--sub); font-size: 12px; text-align: center; }
 .today-chart__plot canvas { display: block; width: 100% !important; height: 100% !important; }
 
 .suggestion-card { min-height: 145px; padding: 22px 18px; display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border: 0; border-radius: 15px; }
