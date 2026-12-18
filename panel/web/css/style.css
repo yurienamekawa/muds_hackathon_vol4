@@ -154,3 +154,9 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 
 /* ?mock=1 のときだけ出る帯（本物の記録ではない印） */
 .panel__mock { margin: 0 0 8px; padding: 4px 8px; border-radius: 6px; background: #fde68a; color: #78350f; font-size: 12px; text-align: center; }
+/* Web の体験版（site/）だけ：帯の下などのすき間をつめて、スクロールしなくていいようにする */
+.panel--web { gap: 6px; padding-top: 10px; }
+.panel--web .panel__mock { margin: 0; }
+.panel--web .score-card { padding-top: 4px; }
+.panel--web .suggestion-card { min-height: 0; padding: 14px 16px; }
+.panel--web .suggestion-card__assignment { margin: 6px 0 4px; }

@@ -37,6 +37,8 @@ if (MOCK) {
   tag.textContent = WEB ? "体験版：仮のデータです（何も記録していません）"
     : trial ? "体験モード：仮のデータです" : "仮のデータで表示中（?mock=1）";
   document.querySelector(".panel").prepend(tag);
+  // Web の体験版は、ページの中の決まった大きさの枠に入れるので、すき間をつめてスクロールしなくていいようにする
+  if (WEB) document.querySelector(".panel").classList.add("panel--web");
 }
 
 // Web の体験版（site/）：ページから今の段階が送られてきたら、画面を変える。同じサイトから来たものだけ受け取る
