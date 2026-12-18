@@ -9,7 +9,8 @@
   const DOWNLOAD_URL = "";
 
   const STAGE_MS = 4000;   // 1段階を見せる時間（.app の体験モードと同じ4秒）
-  const FRAME_MS = 600;    // みまもりんの2コマを切り替える間隔
+  // みまもりんの2コマを切り替える間隔（ミリ秒）。疲れるほどゆっくり（menubar/view.py の FRAME_INTERVALS と同じ）
+  const FRAME_MS = { calm: 360, slightly_tired: 500, tired: 900, very_tired: 700, exhausted: 1600 };
 
   // 5段階の名前と、みまもりんのひとこと（スコアなどは data/levels.json で上書きする）
   const LEVELS = [
@@ -94,9 +95,12 @@
   });
 
   // みまもりんの2コマアニメーション（動きを減らす設定のときは止める）
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    setInterval(() => { frame = 1 - frame; drawCharacter(); }, FRAME_MS);
-  }
+  const flip = () => {
+    frame = 1 - frame;
+    drawCharacter();
+    setTimeout(flip, FRAME_MS[LEVELS[index].id]);
+  };
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setTimeout(flip, FRAME_MS.calm);
 
   // メニューバーのみまもりんで、パネルを開く・閉じる
   const toggle = $("[data-toggle-panel]");
