@@ -1,8 +1,8 @@
-// 体験版：みまもりん（仮）が数秒ごとに疲れていく様子を見せる。
+// 体験版：みまもりん（仮）が8秒ごとに疲れていく様子を見せる。スライドの切り替えもここ。
 // 数字はすべてダミー。キーボードやマウスの操作は何も読まないし、どこにも送らない。
 //
 // パネルは本物の panel/web を、体験モード（?mock=1&trial=1&web=1）で動かす。
-// 段階ごとのスコア・理由・提案・課題・予定は data/levels.json（.app の体験モードと同じ言葉。
+// 段階ごとのスコア・理由・提案・課題は data/levels.json（.app の体験モードと同じ言葉。
 // scripts/make_site_levels.py で作る）から取って、段階が変わるたびにパネルへ渡す。
 {
   // ダウンロードの zip の場所（Google ドライブ。「リンクを知っている全員」が見られる）。空のときは「準備中」と出る
@@ -20,10 +20,13 @@
     { id: "very_tired", label: "かなり疲れ", score: 72, bubble: "そろそろ軽い作業で区切りをつけよう" },
     { id: "exhausted", label: "限界", score: 90, bubble: "もう限界…少し画面から離れよう" },
   ];
+  // 「疲れやすい時間」の見本（9時〜20時。0〜3 の濃さ。パネルの見本と同じ形）
+  const PEAKS = [1, 1, 2, 2, 1, 3, 4, 4, 3, 2, 2, 3];
 
   const $ = (sel) => document.querySelector(sel);
   const $all = (sel) => Array.from(document.querySelectorAll(sel));
   const panel = $("[data-panel]");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let nows = null;         // data/levels.json（段階ごとのパネルの中身）
   let index = 0;
@@ -31,10 +34,12 @@
   let playing = true;
   let stageTimer = null;
 
-  // 段階の一覧（押すとその段階へ）
+  document.documentElement.style.setProperty("--stage-ms", STAGE_MS + "ms");
+
+  // 段階のボタン（押すとその段階へ）
   const steps = $("[data-steps]");
   steps.innerHTML = LEVELS.map((l, i) => `
-    <li><button type="button" class="stage__step" data-step="${i}" style="--c: var(--${l.id})">
+    <li><button type="button" class="steps__btn" data-step="${i}" style="--c: var(--${l.id})">
       <img src="img/${l.id}.svg" alt=""><span>${l.label}</span>
     </button></li>`).join("");
   steps.addEventListener("click", (e) => {
@@ -43,6 +48,10 @@
     show(Number(b.dataset.step));
     restartTimer();
   });
+
+  // 疲れやすい時間の棒
+  $("[data-bars]").innerHTML = PEAKS.map((v, i) =>
+    `<span class="${v === 4 ? "is-peak" : ""}" style="height:${25 + v * 18}%;animation-delay:${i * 0.12}s"></span>`).join("");
 
   function drawCharacter() {
     const src = `img/${LEVELS[index].id}${frame ? "_2" : ""}.svg`;
@@ -70,7 +79,14 @@
     $all("[data-score]").forEach((el) => (el.textContent = score));
     $("[data-level-label]").textContent = l.label;
     $("[data-bubble]").textContent = l.bubble;
-    $all("[data-step]").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.step) === index)));
+    // 今の段階のボタンに、次の段階までの線を引き直す
+    $all("[data-step]").forEach((b) => b.setAttribute("aria-current", "false"));
+    void steps.offsetWidth;
+    $(`[data-step="${index}"]`).setAttribute("aria-current", "true");
+    const bounce = $("[data-bounce]");
+    bounce.classList.remove("is-pop");
+    void bounce.offsetWidth;
+    bounce.classList.add("is-pop");
     sendToPanel();
   }
 
@@ -91,6 +107,8 @@
   playButton.addEventListener("click", () => {
     playing = !playing;
     playButton.textContent = playing ? "一時停止" : "自動で進める";
+    steps.classList.toggle("is-paused", !playing);
+    if (playing) show(index);
     restartTimer();
   });
 
@@ -100,7 +118,7 @@
     drawCharacter();
     setTimeout(flip, FRAME_MS[LEVELS[index].id]);
   };
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setTimeout(flip, FRAME_MS.calm);
+  if (!reduced) setTimeout(flip, FRAME_MS.calm);
 
   // メニューバーのみまもりんで、パネルを開く・閉じる
   const toggle = $("[data-toggle-panel]");
@@ -109,6 +127,7 @@
     const open = popover.hidden;
     popover.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
+    $("[data-tip]").textContent = open ? "ここに住んでいます ↑" : "押すとパネルが開きます ↑";
   });
 
   // メニューバーの時計（日本時間）
@@ -121,7 +140,38 @@
   tick();
   setInterval(tick, 10_000);
 
-  // .app のダウンロード（一番下）
+  // スライドの切り替え（上のボタン・「次へ」・左右の矢印キー・横スワイプ）
+  const deck = $("[data-deck]");
+  const slides = $all(".slide");
+  const dots = $all(".bar__dot");
+  let current = 0;
+  const go = (i) => {
+    current = Math.max(0, Math.min(slides.length - 1, i));
+    slides[current].scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest", inline: "start" });
+  };
+  $all("[data-go]").forEach((el) => el.addEventListener("click", (e) => {
+    e.preventDefault();
+    go(Number(el.dataset.go));
+  }));
+  addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea")) return;
+    if (e.key === "ArrowRight") go(current + 1);
+    if (e.key === "ArrowLeft") go(current - 1);
+  });
+  // 今どのスライドを見ているか（上のボタンと、アドレスの #try / #features / #mac）
+  const seen = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      current = slides.indexOf(en.target);
+      dots.forEach((d, i) => d.setAttribute("aria-current", String(i === current)));
+      history.replaceState(null, "", "#" + en.target.id);
+    });
+  }, { root: deck, threshold: 0.6 });
+  slides.forEach((s) => seen.observe(s));
+  const start = slides.findIndex((s) => "#" + s.id === location.hash);
+  if (start > 0) deck.scrollLeft = start * deck.clientWidth;
+
+  // .app のダウンロード（3枚目）
   const dl = $("[data-download]");
   if (DOWNLOAD_URL) {
     dl.href = DOWNLOAD_URL;
@@ -150,6 +200,6 @@
   restartTimer();
   fetch("data/levels.json")
     .then((r) => r.json())
-    .then((data) => { nows = data; show(index); })
+    .then((data) => { nows = data; sendToPanel(); })
     .catch(() => { /* 読めなければ、パネルはいつもの仮のデータのまま */ });
 }
