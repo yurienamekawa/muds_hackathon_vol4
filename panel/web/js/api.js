@@ -299,7 +299,7 @@ function mockBase(method, path, body) {
     // 画面のデザインの見本の値（ゆめかさんのパネル #38）
     const forecast = [22, 30, 39, 43, 36, 44, 54, 63, 72, 67, 55, 49, 42];
     // 0〜23時の平均スコア（null = 使っていない時間）。昼すぎと夜に2つ山がある人
-    const hourMeans = [null, null, null, null, null, null, null, null, null, 18, 24, 30, 28, 38, 52, 61, 55, 42, 34, null, 40, 58, 66, null];
+    const hourMeans = [null, null, null, null, null, null, null, null, 6, 12, 24, 30, 28, 38, 52, 61, 55, 42, 34, null, 40, 58, 66, null];
     const tomorrow = new Date(now).getDay();    // 明日の曜日（0 = 月曜）。getDay は今日（0 = 日曜）
     return Promise.resolve({
       fatigue_type: ready

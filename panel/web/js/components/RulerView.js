@@ -101,9 +101,12 @@ function shade(score) {
   return `rgb(${WHITE.map((c, k) => Math.round(c + (DEEP[k] - c) * t)).join(",")})`;
 }
 
-// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その時間の中の平均スコアの平均
-//   （グラデーションにしたとき、その四角の中で一番多くなる色）。どの時間も使っていなければ灰色
+// 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その時間の中で一番濃い色
+//   （その時間の平均スコアの一番高いもの）。どの時間も使っていなければ灰色
+//   白に近い四角（WHITE_EDGE 点より下）は、背景にとけないようにうすい緑で縁取る
 const HOURS_PER_BOX = 2;
+const WHITE_EDGE = 20;
+const EDGE = "#c9dcc4";
 
 export function timeBoxes(hours) {
   const boxes = [];
@@ -113,7 +116,7 @@ export function timeBoxes(hours) {
     boxes.push({
       from: part[0].hour,
       to: part[part.length - 1].hour + 1,
-      mean: means.length ? means.reduce((a, b) => a + b, 0) / means.length : null,
+      mean: means.length ? Math.max(...means) : null,
     });
   }
   return boxes;
@@ -129,7 +132,11 @@ function timesHtml(peakHours) {
     <section class="detail-times">
       <h3>疲れやすい時間</h3>
       <div class="detail-times__bars" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい">
-        ${boxes.map((b) => `<span title="${b.from}〜${b.to}時" style="background: ${shade(ready ? b.mean : null)}"></span>`).join("")}
+        ${boxes.map((b) => {
+          const v = ready ? b.mean : null;
+          const edge = v != null && v < WHITE_EDGE ? `; box-shadow: inset 0 0 0 1px ${EDGE}` : "";
+          return `<span title="${b.from}〜${b.to}時" style="background: ${shade(v)}${edge}"></span>`;
+        }).join("")}
       </div>
       <div class="detail-times__labels">${labels}</div>
     </section>`;
