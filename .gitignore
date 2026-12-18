@@ -25,3 +25,4 @@ dist/
 credentials.json
 google_token.json
 google_calendar_token.json
+google_accounts.json

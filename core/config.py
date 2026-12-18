@@ -239,6 +239,8 @@ CLASSROOM_CREDENTIALS_PATH: Path = (
     else GOOGLE_CREDENTIALS_USER_PATH
 )
 GOOGLE_TOKEN_PATH: Path = DATA_DIR / "google_token.json"            # ログインしたあとのトークン（自動で作る）
+# クラスルーム・カレンダーそれぞれ、どの Google アカウントでつないだか（メールアドレス。メニューバーに出すだけ。#62）
+GOOGLE_ACCOUNTS_PATH: Path = DATA_DIR / "google_accounts.json"
 CLASSROOM_CACHE_PATH: Path = DATA_DIR / "classroom_cache.json"      # 前回取ってきた課題
 # 期限がこの日数より先の課題は取らない。None なら、期限がまだ来ていない課題を全部取る（12/17 チームで決定）。
 # 元気なときは先の課題も進められるので全部取り、提案には〆切が一番早いものを1つ出す

@@ -29,7 +29,7 @@ from pathlib import Path
 
 import rumps
 
-from core import classroom, config, schedule
+from core import classroom, config, google_account, schedule
 from core.storage.db import now_ms
 from menubar.view import LEVEL_LABELS, render
 
@@ -292,6 +292,64 @@ def notify(title: str, message: str) -> None:
         pass
 
 
+class GoogleMenu:
+    """メニューの「クラスルーム：○○@xxx.ac.jp」と、その下の「ログイン／アカウントを変える」「ログアウト」（#62）。
+
+    module は core.classroom か core.schedule（login・logout を持つもの）。片方を外しても、もう片方には触らない。
+    メールアドレスはメニューに出すだけで、ログや通知の本文には入れない。"""
+
+    def __init__(self, service: str, module, name: str, done_message: str) -> None:
+        self.service = service
+        self.module = module
+        self.name = name
+        self.done_message = done_message
+        self.busy = False
+        self.item = rumps.MenuItem(google_account.status_label(service))
+        self.login_item = rumps.MenuItem("", callback=self.login)
+        self.logout_item = rumps.MenuItem(f"{name}からログアウト", callback=self.logout)
+        self.item.update([self.login_item, self.logout_item])
+        self.update()
+
+    def update(self) -> None:
+        if self.busy:
+            return
+        on = google_account.logged_in(self.service)
+        self.item.title = google_account.status_label(self.service)
+        self.login_item.title = "別のアカウントでつなぎ直す…" if on else f"{self.name}にログイン…"
+        self.logout_item.set_callback(self.logout if on else None)   # つないでいないときは押せない
+
+    def login(self, _sender) -> None:
+        if self.busy:
+            return
+
+        def run():
+            try:
+                self.module.login()
+            except Exception as e:
+                log.exception("%sにログインできませんでした", self.name)
+                notify(f"{self.name}にログインできませんでした", str(e)[:120])
+            else:
+                notify(f"{self.name}にログインしました", self.done_message)
+            finally:
+                self.busy = False   # メニューの文字は refresh（1分ごと）で戻す（ここは別のスレッドなので触らない）
+
+        self.busy = True
+        self.item.title = f"{self.name}にログイン中…（ブラウザでアカウントを選んでください）"
+        threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
+
+    def logout(self, _sender) -> None:
+        if self.busy:
+            return
+        try:
+            self.module.logout()
+        except Exception as e:
+            log.exception("%sからログアウトできませんでした", self.name)
+            notify(f"{self.name}からログアウトできませんでした", str(e)[:120])
+        else:
+            notify(f"{self.name}からログアウトしました", "もう片方のつなぎ先はそのまま使えます")
+        self.update()
+
+
 class MenubarApp(rumps.App):
     def __init__(self, mock_level: str | None = None, demo: bool = False,
                  app_mode: bool = False, login_item=None, trial: bool = False, start_recording=None) -> None:
@@ -316,10 +374,7 @@ class MenubarApp(rumps.App):
         # スマホ（Slack）から自己申告に答える（docs/slack.md）。メンバーIDを入れて、Slack に届いた「つなぐ」を押す
         #   体験モードでは記録もログインもしないので、ほかの記録のメニューと一緒に、記録を始めてから出す
         self.slack_item = rumps.MenuItem("スマホ（Slack）につなぐ…", callback=self.slack_link)
-        self.google_item = None
-        self._google_busy = False
-        self.calendar_item = None
-        self._calendar_busy = False
+        self.google_items: dict[str, GoogleMenu] = {}   # 記録のメニュー（_extra_items）で作る（#62）
         self.start_item = None
         if trial and start_recording is not None:
             self.start_item = rumps.MenuItem(START_TITLE, callback=self.start_recording)
@@ -349,20 +404,23 @@ class MenubarApp(rumps.App):
     def _extra_items(self) -> list:
         """記録しているときだけ出すメニュー（スマホ（Slack）につなぐ・ログイン時に起動・Google のログイン）。"""
         login_item = self._login_item
-        app_mode = self.app_mode
         extra = [self.slack_item]
         if login_item is not None:
             self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
             self.login_menu_item.state = int(bool(login_item[0]()))
             extra.append(self.login_menu_item)
-        # Google のログイン（クラスルーム #36）。.app ではターミナルから login できないので、メニューから行う
-        if app_mode and classroom.can_login():
-            self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
-            extra.append(self.google_item)
-        # Google カレンダー（#37）。クラスルームとは別のアカウントのこともあるので、別の項目にする
-        if app_mode and schedule.can_login():
-            self.calendar_item = rumps.MenuItem(self._calendar_title(), callback=self.calendar_login)
-            extra.append(self.calendar_item)
+        # Google のログイン（クラスルーム #36・カレンダー #37）。.app ではターミナルから login できないので、メニューから行う。
+        # どのアカウントでつないでいるかを見られるように、ターミナルから動かすときも出す（credentials.json があれば。#62）
+        # クラスルームは大学のアカウント、カレンダーは自分のアカウント、のように別々につなげる（#62）。
+        # 「クラスルーム：○○@xxx.ac.jp」の下に「ログイン／アカウントを変える」「ログアウト」を出す
+        self.google_items = {}
+        if classroom.can_login():
+            self.google_items["classroom"] = GoogleMenu("classroom", classroom, "クラスルーム",
+                                                         "10分ほどで、クラスルームの課題が提案に出るようになります")
+        if schedule.can_login():
+            self.google_items["calendar"] = GoogleMenu("calendar", schedule, "Google カレンダー",
+                                                        "10分ほどで、予定が提案と明日の予測に出るようになります")
+        extra.extend(m.item for m in self.google_items.values())
         return extra
 
     # ------------------------------------------------------------------
@@ -469,10 +527,8 @@ class MenubarApp(rumps.App):
             item.set_callback(None if offline else cb)
         if self.trial:
             self.pause_item.set_callback(None)      # 体験モードは記録していないので、一時停止はない
-        if self.google_item is not None and not self._google_busy:
-            self.google_item.title = self._google_title()
-        if self.calendar_item is not None and not self._calendar_busy:
-            self.calendar_item.title = self._calendar_title()
+        for m in self.google_items.values():
+            m.update()
 
     def open_panel(self, _sender) -> None:
         self.toggle_panel()
@@ -596,52 +652,6 @@ class MenubarApp(rumps.App):
         on = not bool(sender.state)
         if self._login_item[1](on):
             sender.state = int(on)
-
-    @staticmethod
-    def _google_title() -> str:
-        return "Google にログインし直す" if classroom.logged_in() else "Google にログイン（クラスルーム）"
-
-    def google_login(self, sender) -> None:
-        if self._google_busy:
-            return
-
-        def run():
-            try:
-                classroom.login()
-            except Exception as e:
-                log.exception("Google にログインできませんでした")
-                notify("Google にログインできませんでした", str(e)[:120])
-            else:
-                notify("Google にログインしました", "10分ほどで、クラスルームの課題が提案に出るようになります")
-            finally:
-                self._google_busy = False   # メニューの文字は refresh（1分ごと）で戻す
-
-        self._google_busy = True
-        sender.title = "Google にログイン中…（ブラウザを見てください）"
-        threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
-
-    @staticmethod
-    def _calendar_title() -> str:
-        return "Google カレンダーにログインし直す" if schedule.google_logged_in() else "Google カレンダーにログイン"
-
-    def calendar_login(self, sender) -> None:
-        if self._calendar_busy:
-            return
-
-        def run():
-            try:
-                schedule.login()
-            except Exception as e:
-                log.exception("Google カレンダーにログインできませんでした")
-                notify("Google カレンダーにログインできませんでした", str(e)[:120])
-            else:
-                notify("Google カレンダーにログインしました", "10分ほどで、予定が提案と明日の予測に出るようになります")
-            finally:
-                self._calendar_busy = False   # メニューの文字は refresh（1分ごと）で戻す
-
-        self._calendar_busy = True
-        sender.title = "Google カレンダーにログイン中…（ブラウザを見てください）"
-        threading.Thread(target=run, daemon=True).start()   # ブラウザで許可するまで待つので、メニューバーを止めない
 
     def quit(self, _sender) -> None:
         if self.popover is not None:
