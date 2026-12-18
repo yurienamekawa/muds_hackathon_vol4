@@ -116,10 +116,14 @@ class SupabaseCalls:
                 return json.loads(res.read() or b"null")
         except urllib.error.HTTPError as e:
             try:
-                code = json.loads(e.read() or b"{}").get("error", "")
+                body = json.loads(e.read() or b"{}")
+                code, detail = body.get("error", ""), body.get("detail", "")
             except (ValueError, AttributeError):
-                code = ""
-            raise SlackError(MESSAGES.get(code, f"Supabase がエラーを返しました（{e.code} {code}）"),
+                code, detail = "", ""
+            message = MESSAGES.get(code) or f"Supabase がエラーを返しました（{e.code} {code}）"
+            if detail:
+                message += f"\n{detail}"
+            raise SlackError(message,
                              code=code, quiet=code in ("not_linked", "too_often")) from e
 
     def function(self, action: str, **body) -> dict:

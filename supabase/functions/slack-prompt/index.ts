@@ -186,6 +186,8 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.error(e);
-    return json({ error: "server_error" }, 500);
+    // 原因を Mac に見せる（Slack や データベースのエラー名だけ。鍵は入らない）
+    const detail = e instanceof Error ? e.message : (e as { message?: string })?.message ?? String(e);
+    return json({ error: "server_error", detail: detail.slice(0, 200) }, 500);
   }
 });
