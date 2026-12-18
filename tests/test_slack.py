@@ -30,6 +30,10 @@ class FakeWeb:
         self.posted.append(kw)
         return {"channel": kw["channel"], "ts": f"1.{len(self.posted)}"}
 
+    def views_open(self, **kw):
+        self.opened = kw
+        return {"ok": True}
+
     def chat_update(self, **kw):
         self.updated.append(kw)
         return {"ok": True}
@@ -54,7 +58,7 @@ class BlocksTest(unittest.TestCase):
     def test_buttons(self):
         blocks = sl.prompt_blocks("abc")
         values = [e["value"] for b in blocks if b["type"] == "actions" for e in b["elements"]]
-        self.assertEqual(values, [f"abc:{v}" for v in range(0, 101, 10)] + ["abc:skip"])
+        self.assertEqual(values, [f"abc:{v}" for v in range(0, 101, 10)] + ["abc:detail", "abc:skip"])
         # Slack は1つの actions に25個まで。action_id はメッセージの中で重ならない
         ids = [e["action_id"] for b in blocks if b["type"] == "actions" for e in b["elements"]]
         self.assertEqual(len(ids), len(set(ids)))
@@ -105,6 +109,50 @@ class HandleActionTest(unittest.TestCase):
         asker.finish(prompt)                                          # 時間切れ
         self.assertIn("時間切れ", web.updated[-1]["text"])
         self.assertEqual(press(asker, f"{prompt.id}:50"), "ignored")
+
+
+class ModalTest(unittest.TestCase):
+    """「細かく入力」：小窓で 0〜100 を1きざみで答える。"""
+
+    def submit(self, asker, prompt_id, value, user=ME):
+        return asker.handle_modal({
+            "type": "view_submission",
+            "user": {"id": user},
+            "view": {"callback_id": sl.MODAL_ID, "private_metadata": prompt_id,
+                     "state": {"values": {"fatigue": {"value": {"type": "number_input", "value": value}}}}},
+        })
+
+    def test_open_and_answer(self):
+        asker, web = make_asker()
+        prompt = asker.post_prompt()
+        payload = {"type": "block_actions", "user": {"id": ME}, "trigger_id": "T1",
+                   "channel": {"id": "D1"}, "message": {"ts": "1.1"},
+                   "actions": [{"action_id": f"{sl.ACTION_PREFIX}_detail", "value": f"{prompt.id}:detail"}]}
+        self.assertEqual(asker.handle_action(payload), "modal")
+        self.assertEqual(web.opened["trigger_id"], "T1")
+        self.assertEqual(web.opened["view"]["private_metadata"], prompt.id)
+        self.assertFalse(prompt.done)                       # 開いただけでは答えにならない
+        self.assertEqual(self.submit(asker, prompt.id, "37"), 37)
+        self.assertEqual((prompt.fatigue, prompt.source), (37, "slack"))
+
+    def test_bad_values(self):
+        asker, _ = make_asker()
+        prompt = asker.post_prompt()
+        for bad in ("", "abc", "101", "-1"):
+            self.assertEqual(self.submit(asker, prompt.id, bad), "ignored", bad)
+        self.assertEqual(self.submit(asker, prompt.id, "50", user="U999"), "ignored")
+        self.assertEqual(self.submit(asker, "old", "50"), "ignored")
+        self.assertFalse(prompt.done)
+
+    def test_closed_prompt(self):
+        asker, web = make_asker()
+        prompt = asker.post_prompt()
+        asker.finish(prompt)
+        payload = {"type": "block_actions", "user": {"id": ME}, "trigger_id": "T1",
+                   "channel": {"id": "D1"}, "message": {"ts": "1.1"},
+                   "actions": [{"action_id": f"{sl.ACTION_PREFIX}_detail", "value": f"{prompt.id}:detail"}]}
+        self.assertEqual(asker.handle_action(payload), "ignored")
+        self.assertIn("締め切りました", web.updated[-1]["text"])
 
 
 class AskAnywhereTest(unittest.TestCase):

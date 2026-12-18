@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 ACTION_PREFIX = "self_report"
 CHOICES = list(range(0, 101, 10))
 SKIP = "skip"          # 「今は答えない」
+DETAIL = "detail"      # 「細かく入力」（0〜100 を1きざみで入れる小窓を開く）
+MODAL_ID = "self_report_modal"
 
 
 # ----------------------------------------------------------------------
@@ -50,13 +52,57 @@ def prompt_blocks(prompt_id: str) -> list[dict]:
         {"type": "section", "text": {"type": "mrkdwn", "text": "*今の疲れ度合いは？*\n0 = まったく疲れていない　100 = これ以上ないほど疲れている"}},
         {"type": "actions", "block_id": "row1", "elements": [button(v) for v in CHOICES if v <= 50]},
         {"type": "actions", "block_id": "row2", "elements": [button(v) for v in CHOICES if v > 50]},
-        {"type": "actions", "block_id": "row3", "elements": [{
-            "type": "button",
-            "text": {"type": "plain_text", "text": "今は答えない"},
-            "value": f"{prompt_id}:{SKIP}",
-            "action_id": f"{ACTION_PREFIX}_{SKIP}",
-        }]},
+        {"type": "actions", "block_id": "row3", "elements": [
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "細かく入力"},
+                "value": f"{prompt_id}:{DETAIL}",
+                "action_id": f"{ACTION_PREFIX}_{DETAIL}",
+            },
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "今は答えない"},
+                "value": f"{prompt_id}:{SKIP}",
+                "action_id": f"{ACTION_PREFIX}_{SKIP}",
+            },
+        ]},
     ]
+
+
+def modal_view(prompt_id: str) -> dict:
+    """「細かく入力」で開く小窓。0〜100 の数字を1きざみで入れる（Slack にはバーがないため）。"""
+    return {
+        "type": "modal",
+        "callback_id": MODAL_ID,
+        "private_metadata": prompt_id,
+        "title": {"type": "plain_text", "text": "今の疲れ度合い"},
+        "submit": {"type": "plain_text", "text": "答える"},
+        "close": {"type": "plain_text", "text": "やめる"},
+        "blocks": [{
+            "type": "input",
+            "block_id": "fatigue",
+            "label": {"type": "plain_text", "text": "0〜100 で入れてください"},
+            "hint": {"type": "plain_text", "text": "0 = まったく疲れていない　100 = これ以上ないほど疲れている"},
+            "element": {
+                "type": "number_input",
+                "action_id": "value",
+                "is_decimal_allowed": False,
+                "min_value": "0",
+                "max_value": "100",
+            },
+        }],
+    }
+
+
+def read_modal(view: dict) -> tuple[str, int] | None:
+    """小窓で答えた (prompt_id, 0〜100)。読めなければ None。"""
+    try:
+        raw = view["state"]["values"]["fatigue"]["value"]["value"]
+        fatigue = int(raw)
+    except (KeyError, TypeError, ValueError):
+        return None
+    prompt_id = view.get("private_metadata") or ""
+    return (prompt_id, fatigue) if prompt_id and 0 <= fatigue <= 100 else None
 
 
 def done_blocks(text: str) -> list[dict]:
@@ -69,7 +115,7 @@ def parse_value(value: str) -> tuple[str, int | None] | None:
     prompt_id, sep, v = (value or "").rpartition(":")
     if not sep or not prompt_id:
         return None
-    if v == SKIP:
+    if v in (SKIP, DETAIL):
         return prompt_id, None
     try:
         fatigue = int(v)
@@ -208,7 +254,10 @@ class SlackAsker:
         if req.type != "interactive":
             return
         try:
-            self.handle_action(req.payload)
+            if req.payload.get("type") == "view_submission":
+                self.handle_modal(req.payload)
+            else:
+                self.handle_action(req.payload)
         except Exception:
             log.exception("Slack のボタンを処理できませんでした")
 
@@ -226,6 +275,8 @@ class SlackAsker:
             if parsed is None:
                 continue
             prompt_id, fatigue = parsed
+            if action.get("value", "").endswith(f":{DETAIL}"):
+                return self._open_modal(payload, prompt_id)
             with self._lock:
                 prompt = self._pending.get(prompt_id)
             channel = (payload.get("channel") or {}).get("id")
@@ -237,6 +288,36 @@ class SlackAsker:
             if prompt.answer(fatigue, "slack" if fatigue is not None else "skip"):
                 return fatigue
             return "ignored"
+        return "ignored"
+
+
+    def _open_modal(self, payload: dict, prompt_id: str) -> str:
+        """「細かく入力」：数字を入れる小窓を開く。答えは handle_modal で受け取る。"""
+        with self._lock:
+            open_ = prompt_id in self._pending
+        if not open_:
+            channel = (payload.get("channel") or {}).get("id")
+            ts = (payload.get("message") or {}).get("ts")
+            self._update(channel, ts, "⌛ この申告はもう締め切りました（記録していません）")
+            return "ignored"
+        self.web.views_open(trigger_id=payload["trigger_id"], view=modal_view(prompt_id))
+        return "modal"
+
+    def handle_modal(self, payload: dict) -> int | str:
+        """小窓の「答える」。受け付けた値を返す。受け付けなかったら "ignored"。"""
+        if (payload.get("user") or {}).get("id") != self.user_id:
+            return "ignored"
+        view = payload.get("view") or {}
+        if view.get("callback_id") != MODAL_ID:
+            return "ignored"
+        parsed = read_modal(view)
+        if parsed is None:
+            return "ignored"
+        prompt_id, fatigue = parsed
+        with self._lock:
+            prompt = self._pending.get(prompt_id)
+        if prompt is not None and prompt.answer(fatigue, "slack"):
+            return fatigue
         return "ignored"
 
 
