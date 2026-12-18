@@ -32,7 +32,20 @@ LOG_DIR = config.DATA_DIR / "logs"
 CORE_RESTARTS = 3                         # 記録が落ちたときに起動し直す回数
 LAUNCH_AGENT_LABEL = "jp.muds.fatigue-log"
 LAUNCH_AGENT_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
-INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+# 「入力監視」の設定画面を開くアドレス。macOS 13 からはシステム設定の新しい書き方（macOS 26 で確認）。古い Mac は前の書き方
+INPUT_MONITORING_URL = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent"
+INPUT_MONITORING_URL_OLD = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+
+
+def input_monitoring_url() -> str:
+    """この Mac で「入力監視」の設定画面を開くアドレス。"""
+    import platform
+
+    try:
+        major = int((platform.mac_ver()[0] or "0").split(".")[0])
+    except ValueError:
+        major = 0
+    return INPUT_MONITORING_URL if major >= 13 else INPUT_MONITORING_URL_OLD
 PERMISSION_WAIT_S = 10 * 60               # 設定画面を開いてから、オンにされるのを待つ時間
 PERMISSION_POLL_S = 2
 
@@ -142,7 +155,7 @@ def ensure_permission() -> bool:
         return True
     if dialog(PERMISSION_TEXT, ["あとで", "設定を開く"], "設定を開く") != "設定を開く":
         return False
-    subprocess.run(["open", INPUT_MONITORING_URL], check=False)
+    subprocess.run(["open", input_monitoring_url()], check=False)
     log.info("入力監視がオンになるのを待っています（最大 %d 分）", PERMISSION_WAIT_S // 60)
     if wait_for_permission():
         log.info("入力監視がオンになりました。記録を始めます")
