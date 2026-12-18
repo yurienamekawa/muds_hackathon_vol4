@@ -172,13 +172,60 @@ async function trialMock(method, path, body) {
   }
   if (base === "/status") return { ...data, score: now.score, level: now.level, reason: now.reason };
   if (base === "/suggestion") return { level: now.level, suggestion: now.suggestion };
-  // 今日の推移：形はそのままで、最後が今の子のスコアになるように全体を伸び縮みさせる
-  if (!data.length) return data;
+  // 今日の推移：最後の「使っている時間」が、今の子のスコアに向かうようにする
+  return endAt(data, now.score, now.level);
+}
+
+// 今日の推移の仮のデータ。本物（1分ごとの点・使っている間は実線・休憩は点線でつなぐ）に近い形にする
+//   今から逆に「使っている時間」と「休憩」を並べる。使っている間はだんだん疲れが上がり、休憩のあとは少し下がる
+//   ゆらぎは時刻から決まる（同じ分なら毎回同じ値）ので、読み直してもグラフが揺れない
+const MOCK_BLOCKS = [[38, 12], [72, 40], [55, 14], [64, 22], [80, 10], [50, 0]]; // [使った分, その前の休憩の分]（新しい順）
+
+function wobble(minute) {
+  const h = Math.sin(minute * 12.9898) * 43758.5453;
+  return (h - Math.floor(h)) * 2 - 1;                       // -1〜1（分ごとに決まる）
+}
+
+function mockHistory(now) {
   const levels = ["calm", "slightly_tired", "tired", "very_tired", "exhausted"];
-  const ratio = now.score / (data[data.length - 1].score || 1);
-  return data.map((row, i) => {
-    const score = i === data.length - 1 ? now.score : Math.max(0, Math.min(100, Math.round(row.score * ratio)));
-    return { ...row, score, level: i === data.length - 1 ? now.level : levels[Math.min(4, Math.floor(score / 20))] };
+  const nineToday = new Date(now);
+  nineToday.setHours(9, 0, 0, 0);
+  const start = nineToday.getTime() < now - 60 * MIN ? nineToday.getTime() : now - 3 * 60 * MIN;
+  const end = Math.floor(now / MIN);                        // 今の分
+  const blocks = [];
+  let t = end;
+  for (const [used, rest] of MOCK_BLOCKS) {
+    const from = Math.max(t - used, Math.ceil(start / MIN));
+    if (from >= t) break;
+    blocks.unshift([from, t]);
+    t = from - rest;
+  }
+  const rows = [];
+  blocks.forEach(([from, to], b) => {
+    const base = 18 + b * 6;                                // 1日の後半ほど、休憩しても戻りきらない
+    for (let m = from; m <= to; m += 1) {
+      const x = (m - from) / Math.max(1, to - from);
+      const smooth = Math.sin(m / 7) * 3 + Math.sin(m / 17) * 4;
+      const score = Math.max(2, Math.min(98, Math.round(base + 26 * x + smooth + wobble(m) * 1.2)));
+      rows.push({ minute_ms: m * MIN, score, level: levels[Math.min(4, Math.floor(score / 20))], pending: false });
+    }
+  });
+  return endAt(rows, 54, "tired");                          // ?mock=1 の今は「疲れ 54」
+}
+
+// 最後の「使っている時間」だけを、だんだんずらして、最後の点が score になるようにする（それより前の時間はそのまま）
+function endAt(rows, score, level) {
+  if (!rows.length) return rows;
+  const levels = ["calm", "slightly_tired", "tired", "very_tired", "exhausted"];
+  let first = rows.length - 1;
+  while (first > 0 && rows[first].minute_ms - rows[first - 1].minute_ms < 5 * MIN) first -= 1;
+  const diff = score - rows[rows.length - 1].score;
+  const span = Math.max(1, rows.length - 1 - first);
+  return rows.map((row, i) => {
+    if (i < first) return row;
+    if (i === rows.length - 1) return { ...row, score, level };
+    const v = Math.max(2, Math.min(98, Math.round(row.score + diff * ((i - first) / span))));
+    return { ...row, score: v, level: levels[Math.min(4, Math.floor(v / 20))] };
   });
 }
 
@@ -220,18 +267,7 @@ function mockBase(method, path, body) {
   }
   if (base === "/history") {
     if (!ready) return Promise.resolve([]);
-    const nineToday = new Date(now);
-    nineToday.setHours(9, 0, 0, 0);
-    const start = nineToday.getTime() < now ? nineToday.getTime() : now - 3 * 60 * MIN;
-    const rows = [];
-    for (let t = start; t < now; t += 20 * MIN) {
-      const x = (t - start) / (now - start);
-      const score = Math.round(20 + 34 * x + Math.sin(x * 16) * 4);
-      const level = ["calm", "slightly_tired", "tired", "very_tired", "exhausted"][Math.min(4, Math.floor(score / 20))];
-      rows.push({ minute_ms: t, score, level, pending: false });
-    }
-    rows.push({ minute_ms: now, score: 54, level: "tired", pending: false });
-    return Promise.resolve(rows);
+    return Promise.resolve(mockHistory(now));
   }
   if (base === "/metrics") {
     const m = (metric, value, median, mad) => ({

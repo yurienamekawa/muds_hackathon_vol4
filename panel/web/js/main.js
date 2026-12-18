@@ -34,7 +34,7 @@ if (MOCK) {
   tag.className = "panel__mock";
   // 体験モード（#53。.app で「体験モードで見る」を選んだとき）は、審査員にもわかる言葉にする
   const trial = new URLSearchParams(location.search).get("trial") === "1";
-  tag.textContent = trial ? "体験モード：仮のデータです（記録していません）" : "仮のデータで表示中（?mock=1）";
+  tag.textContent = trial ? "体験モード：仮のデータです" : "仮のデータで表示中（?mock=1）";
   document.querySelector(".panel").prepend(tag);
 }
 
