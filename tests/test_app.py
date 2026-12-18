@@ -225,6 +225,15 @@ class ConsentTest(TempDataDir):
         self.assertNotIn(launcher.TRIAL, seen[0])
         self.assertIn("consent_ms", config.load_settings())
 
+    def test_input_monitoring_url_by_macos(self):
+        """macOS 13 からは新しい設定画面のアドレス、それより前は古いアドレス。"""
+        from app import launcher
+
+        with mock.patch("platform.mac_ver", return_value=("26.6.2", ("", "", ""), "")):
+            self.assertEqual(launcher.input_monitoring_url(), launcher.INPUT_MONITORING_URL)
+        with mock.patch("platform.mac_ver", return_value=("12.7", ("", "", ""), "")):
+            self.assertEqual(launcher.input_monitoring_url(), launcher.INPUT_MONITORING_URL_OLD)
+
     def test_dialog_parses_button(self):
         from app import launcher
 
@@ -270,7 +279,7 @@ class PermissionWaitTest(unittest.TestCase):
                 mock.patch("subprocess.run") as run, \
                 mock.patch.object(launcher, "wait_for_permission", return_value=True):
             self.assertTrue(launcher.ensure_permission())
-        self.assertIn(launcher.INPUT_MONITORING_URL, run.call_args[0][0])
+        self.assertIn(launcher.input_monitoring_url(), run.call_args[0][0])
 
     def test_later_quits(self):
         from app import launcher
