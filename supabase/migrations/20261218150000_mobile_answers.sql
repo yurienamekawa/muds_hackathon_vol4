@@ -116,6 +116,12 @@ begin
 end;
 $$;
 
+-- テーブルの権限。新しいプロジェクトでは、SQL で作ったテーブルに service_role（Edge Function）の権限が自動でつかないことがあるので、はっきり書く
+-- anon・authenticated は直接は書けない（書くのは上の関数と Edge Function だけ）。authenticated は RLS で自分のつなぎ先だけ読める
+revoke all on public.slack_links, public.mobile_prompts from anon, authenticated;
+grant select, insert, update, delete on public.slack_links, public.mobile_prompts to service_role;
+grant select on public.slack_links to authenticated;
+
 revoke all on function public.submit_mobile_answer(uuid, integer) from public;
 revoke all on function public.take_mobile_answer(uuid) from public;
 revoke all on function public.confirm_slack_link(uuid) from public;
