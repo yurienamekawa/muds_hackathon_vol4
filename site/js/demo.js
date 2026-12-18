@@ -48,6 +48,9 @@
   function drawCharacter() {
     const src = `img/${LEVELS[index].id}${frame ? "_2" : ""}.svg`;
     $all("[data-mimamorin]").forEach((img) => { if (img.getAttribute("src") !== src) img.setAttribute("src", src); });
+    // ウィンドウの中のみまもりんは動かさない（1コマ目のまま）
+    const still = `img/${LEVELS[index].id}.svg`;
+    $all("[data-mimamorin-still]").forEach((img) => { if (img.getAttribute("src") !== still) img.setAttribute("src", still); });
   }
 
   // 「今 = 0」からのミリ秒で書いてある時刻を、開いた今の時刻に直す
