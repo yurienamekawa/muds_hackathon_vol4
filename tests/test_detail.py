@@ -89,49 +89,50 @@ class DetailTest(unittest.TestCase):
                 "VALUES ('test', ?, ?, ?, 'answered')", (answer_ms, answer_ms, fatigue))
 
     # --- 疲れ方のタイプ -------------------------------------------------
+    def tired_report(self, start_ms, fatigue=80, **feat):
+        """start_ms から15分記録して、最後に自己申告を答える。"""
+        self.minutes(start_ms, 15, score=30, **feat)
+        self.report(start_ms + 14 * MIN_MS + 20_000, fatigue)
+
     def test_type_learning_without_baseline(self):
         """基準がないうちは「判定中」。"""
-        self.minutes(NOW - 60 * MIN_MS, 40, score=70, delete_rate=0.16)
+        for k in range(6):
+            self.tired_report(NOW - (k + 1) * 120 * MIN_MS, delete_rate=0.16)
         t = detail.fatigue_type("test", NOW, db_path=self.path)
         self.assertEqual(t["status"], "learning")
         self.assertIsNone(t["metric"])
 
-    def test_type_learning_with_few_tired_minutes(self):
-        """疲れているときが30分より少ないうちは「判定中」。"""
+    def test_type_learning_until_five_tired_reports(self):
+        """「疲れた」の回答が5回たまるまでは「判定中」。"""
         self.baseline()
-        self.minutes(NOW - 60 * MIN_MS, 10, score=70, delete_rate=0.16)
+        for k in range(config.DETAIL_TYPE_MIN_REPORTS - 1):
+            self.tired_report(NOW - (k + 1) * 120 * MIN_MS, delete_rate=0.16)
         t = detail.fatigue_type("test", NOW, db_path=self.path)
         self.assertEqual(t["status"], "learning")
-        self.assertEqual(t["tired_minutes"], 10)
-
-    def test_type_from_high_scores(self):
-        """スコアが高い分で、普段からいちばんズレた指標がタイプになる。普段どおりの分は数えない。"""
-        self.baseline()
-        self.minutes(NOW - 300 * MIN_MS, 120, score=20, app_switch_count=20)   # 元気なときのズレは関係ない
-        self.minutes(NOW - 100 * MIN_MS, 40, score=70, delete_rate=0.12, app_switch_count=12)
+        self.assertEqual(t["tired_reports"], config.DETAIL_TYPE_MIN_REPORTS - 1)
+        self.tired_report(NOW - 20 * MIN_MS, delete_rate=0.16)
         t = detail.fatigue_type("test", NOW, db_path=self.path)
-        self.assertEqual(t["status"], "ready")
-        self.assertEqual(t["metric"], "delete_rate")
-        self.assertEqual(t["tired_minutes"], 40)
-        self.assertAlmostEqual(t["z"]["delete_rate"], 2.0)
+        self.assertEqual((t["status"], t["metric"]), ("ready", "delete_rate"))
 
-    def test_type_from_self_report(self):
-        """スコアが低くても、自己申告が高かった前の15分は「疲れているとき」に入る。"""
+    def test_type_from_self_reports_only(self):
+        """「疲れた」と答えた前15分だけで決める。スコアが高いだけの分・疲れていない申告の前は使わない。"""
         self.baseline()
-        for k in range(3):                   # 3回 × 15分 = 45分
-            start = NOW - (k + 1) * 120 * MIN_MS
-            self.minutes(start, 15, score=30, iki_median_ms=300.0)
-            self.report(start + 14 * MIN_MS + 20_000, 80)
-        self.minutes(NOW - 30 * MIN_MS, 20, score=30, hold_median_ms=120.0)      # 自己申告なし → 入らない
+        for k in range(5):
+            self.tired_report(NOW - (k + 1) * 120 * MIN_MS, iki_median_ms=300.0)
+        self.tired_report(NOW - 900 * MIN_MS, fatigue=20, delete_rate=0.16)     # 疲れていない申告
+        self.minutes(NOW - 1000 * MIN_MS, 40, score=90, hold_median_ms=200.0)     # スコアが高いだけ
         t = detail.fatigue_type("test", NOW, db_path=self.path)
-        self.assertEqual(t["tired_minutes"], 45)
+        self.assertEqual(t["tired_reports"], 5)
+        self.assertEqual(t["tired_minutes"], 75)
         self.assertEqual(t["metric"], "iki_median_ms")
 
-    def test_type_not_decided_when_nothing_deviates(self):
-        """疲れているときも普段どおりなら、まだ決めない。"""
+    def test_type_steady_when_nothing_leaves_usual_range(self):
+        """いちばんズレた指標でも普段の範囲（ズレ1.0）を超えなければ「安定型」。"""
         self.baseline()
-        self.minutes(NOW - 100 * MIN_MS, 40, score=70)
-        self.assertEqual(detail.fatigue_type("test", NOW, db_path=self.path)["status"], "learning")
+        for k in range(5):
+            self.tired_report(NOW - (k + 1) * 120 * MIN_MS)
+        t = detail.fatigue_type("test", NOW, db_path=self.path)
+        self.assertEqual((t["status"], t["metric"]), ("ready", "steady"))
 
     # --- 疲れやすい時間 -------------------------------------------------
     def test_peak_hours(self):

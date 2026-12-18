@@ -4,7 +4,7 @@ SQL Editor の結果を CSV で保存して:
     python scripts/team_weights.py 結果.csv
 
 regression_stats 列（自己申告ごとのズレと疲れの合計だけ）から、アプリと同じ回帰
-（係数 0 以上・リッジつき・切片あり）を解く。1回1回の値は使わない（合計から計算できる）。
+（係数 0 以上・リッジ config.WEIGHTS_RIDGE・人ごとに平均を引く）を解く。1回1回の値は使わない（合計から計算できる）。
 出たチームの重みは core/config.py の SCORE_WEIGHTS に入れる。
 """
 
@@ -27,6 +27,16 @@ MIN_REPORTS = 10                                    # チームの重みに使�
 
 def _stats(d: dict) -> dict:
     return {k: np.array(v, dtype=float) if isinstance(v, list) else float(v) for k, v in d.items()}
+
+
+def pool_within(stats: list[dict]) -> dict:
+    """人ごとに平均を引いてから足し合わせる（自己申告の点数のつけ方のクセを除く。12/19 決定）。
+    fit / corr が使う形（n・sz・sy・szz・szy・syy）にして返す（平均を引いたので sz・sy は 0）。"""
+    n = sum(s["n"] for s in stats)
+    szz = sum(s["szz"] - np.outer(s["sz"], s["sz"]) / s["n"] for s in stats)
+    szy = sum(s["szy"] - s["sz"] * s["sy"] / s["n"] for s in stats)
+    syy = sum(s["syy"] - s["sy"] ** 2 / s["n"] for s in stats)
+    return {"n": n, "sy": 0.0, "syy": syy, "sz": np.zeros(len(szy)), "szy": szy, "szz": szz}
 
 
 def pool(stats: list[dict]) -> dict:
@@ -77,13 +87,13 @@ def main(path: str) -> int:
         ws = "".join(f"{x / t:>10.2f}" for x in w) if t > 0 else "  （決められない）"
         print(f"{p}（{int(s['n'])}件）{ws}   {corr(w, s) if t > 0 else float('nan'):+.2f}      {corr(hand, s):+.2f}")
     use = [p for p, s in people.items() if s["n"] >= MIN_REPORTS]
-    team = pool([people[p] for p in use])
+    team = pool_within([people[p] for p in use])
     w = fit(team)
     w = w / w.sum()
     print(f"\nチームの重み（{'・'.join(use)}、{int(team['n'])}件）：" + "  ".join(f"{n} {x:.2f}" for n, x in zip(NAMES, w)))
     print("\nほかの人のデータで作った重みで、その人を当てる（相関）")
     for p in use:
-        w2 = fit(pool([people[q] for q in use if q != p]))
+        w2 = fit(pool_within([people[q] for q in use if q != p]))
         print(f"  {p}：ほかの人の重み {corr(w2, people[p]):+.2f}   今の重み {corr(hand, people[p]):+.2f}")
     print("\nconfig.SCORE_WEIGHTS に入れるとき：")
     print("{" + ", ".join(f'"{m}": {x:.2f}' for m, x in zip(METRICS, w)) + "}")

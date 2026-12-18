@@ -89,15 +89,17 @@ class GetWeightsTest(unittest.TestCase):
         self.assertEqual(info["personal_share"], 0.0)
 
     def test_share_grows_with_reports(self):
-        """自分の重みの割合は、たまるほど大きくなる（30件で半分）。"""
+        """自分の重みの割合は、たまるほど大きくなる（WEIGHTS_BLEND_N 件で半分、その3倍で4分の3）。"""
+        n = config.WEIGHTS_BLEND_N
         self.assertEqual(weights.personal_share(config.WEIGHTS_MIN_SAMPLES - 1), 0.0)
-        self.assertAlmostEqual(weights.personal_share(config.WEIGHTS_BLEND_N), 0.5)
-        self.assertLess(weights.personal_share(30), weights.personal_share(90))
-        self.assertAlmostEqual(weights.personal_share(90), 0.75)
+        self.assertGreater(weights.personal_share(config.WEIGHTS_MIN_SAMPLES), 0.0)
+        self.assertAlmostEqual(weights.personal_share(n), 0.5)
+        self.assertLess(weights.personal_share(n), weights.personal_share(3 * n))
+        self.assertAlmostEqual(weights.personal_share(3 * n), 0.75)
 
     def test_enough_reports_mix_in_personal(self):
         """たまったら、チームの重みと自分の回帰の重みを混ぜる。打ち間違いが効く人は、打ち間違いの重みが上がる。"""
-        n = 60
+        n = 80
         self._add(n)
         info = weights.get_weights("test", db_path=self.path)
         share = n / (n + config.WEIGHTS_BLEND_N)
