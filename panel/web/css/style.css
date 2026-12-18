@@ -24,7 +24,11 @@ html, body { margin: 0; background: var(--bg); color: var(--text);
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 
-.panel { width: 360px; height: 480px; padding: 13px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+/* パネルは上下にだけ動く。幅は窓に合わせ、左右には動かない（トラックパッドの横スワイプでもぶれない） */
+html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-behavior: none; }
+.panel { width: 100%; max-width: 360px; height: 480px; padding: 13px; display: flex; flex-direction: column; gap: 8px;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; overflow-wrap: anywhere; }
+.panel > * { min-width: 0; }
 .panel__view { display: flex; flex-direction: column; gap: 8px; }
 .panel__loading { color: var(--sub); }
 .panel__footer { margin-top: auto; display: flex; justify-content: flex-end; }
@@ -61,12 +65,6 @@ button { font: inherit; cursor: pointer; }
 .suggestion-card__copy { min-width: 0; }
 .suggestion-card__label { margin: 0; color: var(--sub); font-size: 11px; }
 .suggestion-card__title { margin: 3px 0; font-size: 16px; font-weight: 700; }
-.suggestion-card__more { display: block; border: 0; background: transparent; color: var(--text); padding: 0; font-size: 15px; font-weight: 700; text-align: left; }
-.suggestion-card__more:hover { color: var(--accent); }
-.suggestion-card__expanded { margin-top: 10px; }
-.suggestion-card__detail { margin: 0 0 7px; color: var(--sub); font-size: 11px; line-height: 1.4; }
-.suggestion-card__examples { margin: 0 0 9px; padding-left: 17px; color: var(--sub); font-size: 11px; }
-.suggestion-card__try { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 7px 12px; font-weight: 600; }
 .suggestion-card__copy { flex: 1; }
 .suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
 .suggestion-card__assignment:hover { border-color: var(--accent); }
@@ -79,7 +77,6 @@ button { font: inherit; cursor: pointer; }
 .suggestion-card__event.is-urgent { border-left: 4px solid var(--accent); }
 .suggestion-card__event-title { font-size: 13px; font-weight: 700; }
 .suggestion-card__event-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
-.suggestion-card__try:disabled { opacity: .6; cursor: default; }
 
 .ruler { gap: 7px; }
 .detail__back { align-self: flex-start; width: 24px; height: 20px; border: 0; background: none; color: var(--accent); padding: 0; font-size: 23px; line-height: 18px; font-weight: 700; }
