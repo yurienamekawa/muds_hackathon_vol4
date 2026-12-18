@@ -41,14 +41,29 @@ def _card(kind: str, **extra: Any) -> dict:
     return {**extra, "kind": kind, "title": text["title"], "detail": text["detail"], "examples": list(text["examples"])}
 
 
+def _days_until(due_ms: int, now: int) -> int:
+    """〆切が今日から何日目か（日本時間の日付で数える。今日 = 0、明日 = 1）。"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(config.LOCAL_TZ)
+    return (datetime.fromtimestamp(due_ms / 1000, tz).date() - datetime.fromtimestamp(now / 1000, tz).date()).days
+
+
 def pick_assignment(level: str, assignments: list[dict] | None, now: int) -> dict | None:
-    """まだ出していない、〆切がまだ来ていない課題から、一番〆切の近いものを1つ選ぶ（ASSIGNMENT_DAYS_AHEAD があればその日数まで）。"""
+    """まだ出していない、〆切がまだ来ていない課題から、一番〆切の近いものを1つ選ぶ（ASSIGNMENT_DAYS_AHEAD があればその日数まで）。
+
+    いつ出すか（#63）：今日・明日〆切（ASSIGNMENT_ALWAYS_DAYS まで）はどの段階でも出す。
+    明後日より先の課題は、元気・少し疲れ（ASSIGNMENT_LATER_LEVELS）のときだけ出す。
+    """
     texts = config.ASSIGNMENT_TEXT.get(level)
     if not assignments or texts is None:
         return None
     until = now + config.ASSIGNMENT_DAYS_AHEAD * 24 * 3_600_000 if config.ASSIGNMENT_DAYS_AHEAD else None
+    later_ok = level in config.ASSIGNMENT_LATER_LEVELS
     left = [a for a in assignments
-            if not a.get("submitted") and now <= a["due_ms"] and (until is None or a["due_ms"] <= until)]
+            if not a.get("submitted") and now <= a["due_ms"] and (until is None or a["due_ms"] <= until)
+            and (later_ok or _days_until(a["due_ms"], now) <= config.ASSIGNMENT_ALWAYS_DAYS)]
     if not left:
         return None
     a = min(left, key=lambda a: a["due_ms"])
