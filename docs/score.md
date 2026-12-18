@@ -81,6 +81,12 @@ features_1min の6つの指標ごとに、本人の中央値と MAD（中央絶�
 {"delete_rate": {"median": 0.084, "mad": 0.015, "n_minutes": 1634, "created_ms": 1797...}, ...}
 ```
 
+### チームの基準（自分の基準ができるまで。12/19）
+使い始めて自分の基準ができるまで（1日＋120分）は、**チーム3人（記録が多い上位3人）の基準の真ん中**で比べて、すぐスコアと段階を出す（`core/config.py` の `TEAM_BASELINE`）。
+自分の基準ができたら、自動で自分の基準に切り替わる（`get_baseline`。自分の基準はチームの基準で動いている間も毎分作れるか試す）。
+値は Supabase の SQL Editor で `scripts/team_baseline.sql` を実行して出した（15分ごとの区切りの中央値・MAD を人ごとに出し、その真ん中）。
+/status の `baseline_team` が true のあいだは、チームの基準で比べている。
+
 ## 疲労スコア（scores、Issue #10）
 
 計算：`core/analysis/score.py`。記録中は API の1分ごとの計算（`run_pipeline`）が `update_scores(user_id, now_ms)` を呼び、直近10分を計算し直して scores に保存する。
