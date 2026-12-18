@@ -100,6 +100,36 @@ def create_app(db: Database) -> FastAPI:
     def self_report(body: dict = Body(...)):
         return svc.self_report(body)
 
+    # スマホ（Slack）につなぐ（docs/slack.md）。メニューバーの「スマホ（Slack）につなぐ…」から呼ぶ
+    def _slack():
+        from core.notify import slack
+
+        asker = slack.from_config()
+        if asker is None:
+            raise ApiError(409, "slack_unavailable", slack.unavailable_reason() or "Slack は使えません")
+        return slack, asker
+
+    def _slack_call(fn):
+        slack, asker = _slack()
+        try:
+            return fn(asker)
+        except slack.SlackError as e:
+            raise ApiError(400, e.code or "slack_error", str(e))
+        except Exception as e:
+            raise ApiError(502, "slack_error", f"Supabase につながりませんでした（{e}）")
+
+    @app.get("/slack/status")
+    def slack_status():
+        return _slack_call(lambda a: a.status())
+
+    @app.post("/slack/link")
+    def slack_link(body: dict = Body(...)):
+        return _slack_call(lambda a: (a.link(str(body.get("slack_user_id", ""))), {"ok": True})[1])
+
+    @app.post("/slack/unlink")
+    def slack_unlink():
+        return _slack_call(lambda a: (a.unlink(), {"ok": True})[1])
+
     @app.get("/logs/recent")
     def logs_recent(limit: int = 50):
         return svc.recent_logs(limit)

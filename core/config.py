@@ -112,6 +112,14 @@ SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
+# スマホ（Slack）からも自己申告に答える（docs/slack.md）
+#   Slack に送るのは Supabase（supabase/functions/slack-prompt）。Slack の鍵は Mac には置かない
+#   メニューバーの「スマホ（Slack）につなぐ…」で自分の Slack をつなぐと、PC のウィンドウと同時に DM にも届く
+SLACK_OFF: bool = os.getenv("SLACK", "").strip().lower() == "off"   # .env に SLACK=off で使わない
+# Slack の答えを待つ時間（分）。PC のウィンドウは2分で閉じるが、スマホはこの時間まで受け付ける
+SLACK_TIMEOUT_MIN = float(os.getenv("SLACK_TIMEOUT_MIN") or "10")
+SLACK_BAR_POLL_S = 3          # スマホの答えが Supabase に届いたかを見る間隔（秒）
+
 # 提案（Issue #11）。チームで調整してよい
 # 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる。段階の名前と区切りは #10 の SCORE_LEVELS
 # 段階の数を変えるときは、SUGGEST_BY_LEVEL に段階を、SUGGEST_TEXT に種類を足すだけでよい
