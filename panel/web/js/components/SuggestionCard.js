@@ -9,13 +9,14 @@ export function timeLeftText(hoursLeft) {
 }
 
 // クラスルームの課題（#36）。押すとクラスルームのその課題のページが開く
+//   12/18：文を減らして一画面に収める。「この課題が残っています…」は出さず、授業名と〆切を大きく、課題名は小さく出す
 function assignmentHtml(a) {
   if (!a) return "";
   return `
-    <button class="suggestion-card__assignment${a.urgent ? " is-urgent" : ""}" type="button">
-      <span class="suggestion-card__assignment-message">${esc(a.message)}</span>
+    <button class="suggestion-card__assignment${a.urgent ? " is-urgent" : ""}" type="button"
+            aria-label="${esc(`${a.course}の課題「${a.title}」、〆切まで${timeLeftText(a.hoursLeft)}。クラスルームで開く`)}">
+      <span class="suggestion-card__assignment-main"><span class="suggestion-card__assignment-course">${esc(a.course)}</span><span class="suggestion-card__assignment-due">〆切まで${esc(timeLeftText(a.hoursLeft))}</span></span>
       <span class="suggestion-card__assignment-title">${esc(a.title)}</span>
-      <span class="suggestion-card__assignment-meta">${esc(a.course)}・〆切まで${esc(timeLeftText(a.hoursLeft))}</span>
       <span class="suggestion-card__assignment-open">クラスルームで開く ↗</span>
     </button>`;
 }
@@ -38,8 +39,7 @@ export function renderSuggestionCard(el, { suggestion }, onOpenAssignment) {
   const kinds = { think: "考える作業", move: "手を動かす作業", tidy: "片付ける作業", rest: "休む" };
   el.innerHTML = `
     <div class="suggestion-card__copy">
-      <p class="suggestion-card__label">今やるなら</p>
-      <p class="suggestion-card__title">${esc(kinds[suggestion.kind] || suggestion.title)}</p>
+      <p class="suggestion-card__head"><span class="suggestion-card__label">今やるなら</span><span class="suggestion-card__title">${esc(kinds[suggestion.kind] || suggestion.title)}</span></p>
       ${nextEventHtml(suggestion.nextEvent)}
       ${assignmentHtml(suggestion.assignment)}
     </div>

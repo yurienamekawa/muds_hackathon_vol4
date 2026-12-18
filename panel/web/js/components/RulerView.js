@@ -1,11 +1,12 @@
 // 詳細画面：疲れ方のタイプ、時間帯、明日の予測（#17）
 // 中身は全部 /detail（core/analysis/detail.py）から。データが足りない間は「判定中」「データをためています」
 import { esc } from "./util.js";
-import { fatigueType, weekdayLabel } from "../format.js";
+import { fatigueType } from "../format.js";
 
 const hourLabel = (hour) => `${hour}時`;
 
 let chart = null;
+let animated = false;   // 一度描いたら、次からはアニメーションしない
 
 // ラベル（休憩・しきい値）を、グラフの点の位置に合わせて置く
 function placeLabel(label, x, y) {
@@ -37,7 +38,6 @@ function renderForecast(canvas, forecast, labels) {
       if (peakIndex >= 0) {
         placeLabel(labels.score, scales.x.getPixelForValue(peakIndex) - 8, scales.y.getPixelForValue(forecast.peak.score) - 20);
       }
-      placeLabel(labels.threshold, null, scales.y.getPixelForValue(forecast.threshold) - 13);
     },
   };
 
@@ -56,7 +56,7 @@ function renderForecast(canvas, forecast, labels) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 250 },
+      animation: animated ? false : { duration: 250 }, // 動くのは最初の1回だけ（読み直しのたびにぽよっと動かない）
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       layout: { padding: { top: 5, right: 3, left: 3 } },
       scales: {
@@ -70,6 +70,7 @@ function renderForecast(canvas, forecast, labels) {
     },
     plugins: [restBand],
   });
+  animated = true;
 }
 
 function profileHtml(type) {
@@ -105,22 +106,18 @@ function forecastHtml(forecast) {
   const ready = forecast.status === "ready";
   const events = forecast.events || [];
   const first = forecast.hours[0].hour;
-  // 同じ曜日のデータが足りないうちは、全部の日の平均（#37）
-  const base = forecast.basis === "all" ? "これまでの平均" : `いつもの${weekdayLabel(forecast.weekday)}`;
-  const sub = base + (events.length ? "＋予定" : "");
   const eventsHtml = events.length ? `<div class="detail-forecast__events" aria-label="予定">
           ${events.map((e) => `<span class="detail-forecast__event--${esc(e.kind)}" style="grid-column: ${e.startHour - first + 1} / ${e.endHour - first + 1}">${esc(e.label)}</span>`).join("")}
         </div>` : "";
   const plot = ready
     ? `
         <canvas aria-label="${esc(forecast.peak ? `明日の疲れ予測、${forecast.peak.hour}時ごろが一番疲れやすい` : "明日の疲れ予測")}" role="img"></canvas>
-        <span class="detail-forecast__threshold">ここからかなり疲れ</span>
         ${forecast.restHour != null ? `<span class="detail-forecast__rest">ここで休憩</span>` : ""}
         ${eventsHtml}`
     : `<p class="detail-forecast__empty">データをためています<br>使っているうちに予測が出ます</p>${eventsHtml}`;
   return `
     <section class="detail-forecast">
-      <header class="detail-forecast__head"><h3>明日の疲れ予測</h3><span>${esc(sub)}</span></header>
+      <header class="detail-forecast__head"><h3>明日の疲れ予測</h3></header>
       <div class="detail-forecast__plot">${plot}
       </div>
     </section>`;
@@ -143,7 +140,6 @@ export function renderRulerView(el, { detail }, onBack) {
     renderForecast(canvas, detail.forecast, {
       rest: el.querySelector(".detail-forecast__rest"),
       score: el.querySelector(".detail-forecast__score"),
-      threshold: el.querySelector(".detail-forecast__threshold"),
     });
   }
 }
