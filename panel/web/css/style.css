@@ -40,7 +40,7 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 .status-message__title { margin: 0 0 4px; font-weight: 600; }
 .status-message__body { margin: 0; color: var(--sub); }
 
-.score-card { padding: 12px 12px 3px; background: transparent; border: 0; }
+.score-card { padding: 6px 12px 3px; background: transparent; border: 0; }
 .score-card__head, .score-card__bottom { display: flex; align-items: center; justify-content: space-between; }
 .score-card__label, .score-card__time { margin: 0; color: var(--sub); font-size: 11px; }
 .score-card__bottom { margin-top: 10px; }
@@ -58,21 +58,21 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 
 .today-chart { padding: 10px 12px 7px; }
 .today-chart__title { margin: 0 0 2px; color: var(--sub); font-size: 11px; font-weight: 600; }
-.today-chart__plot { position: relative; height: 146px; }
+.today-chart__plot { position: relative; height: 136px; }
 .today-chart__plot canvas { display: block; width: 100% !important; height: 100% !important; }
 
-.suggestion-card { min-height: 145px; padding: 22px 18px; display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border: 0; border-radius: 15px; }
+.suggestion-card { padding: 14px 16px; display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border: 0; border-radius: 15px; }
 .suggestion-card__copy { min-width: 0; }
-.suggestion-card__label { margin: 0; color: var(--sub); font-size: 11px; }
-.suggestion-card__title { margin: 3px 0; font-size: 16px; font-weight: 700; }
+.suggestion-card__head { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.suggestion-card__label { color: var(--sub); font-size: 11px; white-space: nowrap; }
+.suggestion-card__title { font-size: 16px; font-weight: 700; }
 .suggestion-card__copy { flex: 1; }
-.suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
 .suggestion-card__assignment:hover { border-color: var(--accent); }
 .suggestion-card__assignment.is-urgent { border-left: 4px solid var(--accent); }
-.suggestion-card__assignment-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
-.suggestion-card__assignment-title { font-size: 14px; font-weight: 700; }
-.suggestion-card__assignment-meta { color: var(--sub); font-size: 11px; }
-.suggestion-card__assignment-open { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 600; }
+.suggestion-card__assignment-course { font-size: 15px; font-weight: 700; }
+.suggestion-card__assignment-due { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; }
+.suggestion-card__assignment-open { color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .suggestion-card__event { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--card); }
 .suggestion-card__event.is-urgent { border-left: 4px solid var(--accent); }
 .suggestion-card__event-title { font-size: 13px; font-weight: 700; }
@@ -151,4 +151,4 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 }
 
 /* ?mock=1 のときだけ出る帯（本物の記録ではない印） */
-.panel__mock { margin: 0 0 8px; padding: 4px 8px; border-radius: 6px; background: #fde68a; color: #78350f; font-size: 12px; text-align: center; }
+.panel__mock { margin: 0; padding: 3px 8px; border-radius: 6px; background: #fde68a; color: #78350f; font-size: 11px; text-align: center; }

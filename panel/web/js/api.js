@@ -312,7 +312,7 @@ function mockBase(method, path, body) {
         minutes: ready ? 900 : 0, minutes_needed: 60, threshold: 60,
         hours: forecast.map((v, i) => ({ hour: 9 + i, mean: ready ? v : null, low: ready ? v - 5 : null, high: ready ? v + 7 : null })),
         peak: ready ? { hour: 17, score: 72 } : null,
-        rest_hour: ready ? 15 : null,
+        rest_hour: null,            // 本物と同じにする（「ここで休憩」は条件がそろったときだけ出る）
         events: ready ? [
           { label: "授業", kind: "class", start_hour: 10, end_hour: 13 },
           { label: "ゼミ", kind: "seminar", start_hour: 14, end_hour: 16 },
