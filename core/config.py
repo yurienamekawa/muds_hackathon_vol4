@@ -106,8 +106,9 @@ SYNC_INTERVAL_S = 300         # 送る間隔（秒）。記録中は、起動直
 SYNC_BATCH_SIZE = 1000        # 1回に送る行数（テーブルごと）
 
 # 自己申告のかんたん版（Issue #5）。間隔は .env の SELF_REPORT_INTERVAL_MIN で変えられる（試すときは 2 などにする）
-SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "60"))   # 聞く間隔（分）
-SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（50〜70分）
+# 12/17：重みの回帰（#10）のサンプルを早くためるため、60分 → 30分にした（チームで決める。戻すなら "60"）
+SELF_REPORT_INTERVAL_MIN = float(os.getenv("SELF_REPORT_INTERVAL_MIN", "30"))   # 聞く間隔（分）
+SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       # ±この分だけばらつかせる（間隔の2割まで。30分なら24〜36分）
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
@@ -150,6 +151,12 @@ SCORE_WEIGHTS = {             # 指標ごとの重み（足して1）。どれ�
     "long_pause_count": 0.10,      # 手が止まる回数（5秒以上の間）
     "app_switch_count": 0.10,      # アプリの切り替え
 }
+# 重みを自己申告から回帰で決める（core/analysis/weights.py、docs/score.md の「重みの決め方」）
+#   自己申告が WEIGHTS_MIN_SAMPLES 件たまるまでは、上の SCORE_WEIGHTS（手で決めた重み）を使う
+WEIGHTS_FROM_REGRESSION = True   # False にすると、いつも SCORE_WEIGHTS を使う
+WEIGHTS_MIN_SAMPLES = 60      # 回帰の重みに切り替える自己申告の数（指標6つ × 10件）。判定保留の分の申告は数えない
+WEIGHTS_MATCH_MIN = 5         # 自己申告を聞いた時刻から、この分数前までの features_1min を使う
+WEIGHTS_RIDGE = 1.0           # 係数を小さく引き戻す強さ。大きいほど、少ないデータで重みが振れにくい
 SCORE_DIRECTION = {m: 1 for m in SCORE_WEIGHTS}   # +1 = 大きいほど疲れ。逆の向きにしたい指標は -1 にする
 SCORE_MIN_SCALE = {           # MAD がこれより小さいときは、この値で割る（MAD = 0 で割らないため）
     "delete_rate": 0.01,           # 1%

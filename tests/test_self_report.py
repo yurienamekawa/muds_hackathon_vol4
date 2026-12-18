@@ -47,10 +47,13 @@ class SelfReportTest(unittest.TestCase):
     def reports(self):
         return [(r["fatigue"], r["response"]) for r in self.db.between("self_reports", 0, T0 * 2)]
 
-    def test_wait_is_50_to_70_minutes(self):
+    def test_wait_is_24_to_36_minutes(self):
+        """30分おき（12/17〜）なら、ばらつきは間隔の2割まで → 24〜36分。"""
         rng = random.Random(0)
         waits = [next_wait_ms(rng) / MIN for _ in range(200)]
-        self.assertTrue(all(50 <= w <= 70 for w in waits))
+        self.assertTrue(all(24 <= w <= 36 for w in waits))
+        with mock.patch.object(config, "SELF_REPORT_INTERVAL_MIN", 60):
+            self.assertTrue(all(50 <= next_wait_ms(rng) / MIN <= 70 for _ in range(50)))
         with mock.patch.object(config, "SELF_REPORT_INTERVAL_MIN", 2):
             self.assertTrue(all(1.6 <= next_wait_ms(rng) / MIN <= 2.4 for _ in range(50)))
 
@@ -61,7 +64,7 @@ class SelfReportTest(unittest.TestCase):
         self.answers = [70]
         saved = p.tick()
         self.assertEqual(saved["response"], "answered")
-        self.assertGreater(p.next_ms, self.clock.t + 49 * MIN)   # 次は50分以上あと
+        self.assertGreater(p.next_ms, self.clock.t + 23 * MIN)   # 次は24分以上あと
         self.assertEqual(self.reports(), [(70, "answered")])
 
     def test_waits_while_paused_or_idle(self):

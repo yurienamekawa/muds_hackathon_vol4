@@ -7,7 +7,7 @@ features_1min（#8）の今の値が、本人の普段（baseline、#9）から�
 計算の流れ（1分ごと）
   1. 指標ごとのズレ z = (今の値 − 普段の中央値) ÷ MAD    … MAD が小さすぎるときは config.SCORE_MIN_SCALE で割る
   2. 向きをそろえる（大きいほど疲れ）、−3〜+3 に切る
-  3. 重みをかけて足す（ズレの合計 deviation）
+  3. 重みをかけて足す（ズレの合計 deviation）。重みは自己申告が貯まるまで config の手の値、貯まったら回帰（weights.py）
   4. シグモイド関数で 0〜100 にする（score_raw）
   5. 直近5分の score_raw を平均して、なめらかにする（score）
   6. score を5つの段階（level）に分ける
@@ -72,9 +72,13 @@ def z_scores(features: dict, baseline: dict) -> dict[str, float]:
     return out
 
 
-def deviation(z: dict[str, float]) -> float | None:
-    """ズレの合計（重みつき）。使えた指標の重みで割り直すので、指標が欠けても目盛りは同じ。"""
-    used = {m: config.SCORE_WEIGHTS[m] for m in z}
+def deviation(z: dict[str, float], weights: dict[str, float] | None = None) -> float | None:
+    """ズレの合計（重みつき）。使えた指標の重みで割り直すので、指標が欠けても目盛りは同じ。
+
+    weights を省略すると config.SCORE_WEIGHTS（手で決めた重み）。回帰の重みは weights.get_weights から渡す。
+    """
+    weights = weights or config.SCORE_WEIGHTS
+    used = {m: weights[m] for m in z}
     total_w = sum(used.values())
     if total_w <= 0:
         return None
@@ -95,12 +99,13 @@ def to_level(score: float) -> str:
     return config.SCORE_LEVELS[-1][0]
 
 
-def reason(z: dict[str, float]) -> tuple[str, str | None]:
+def reason(z: dict[str, float], weights: dict[str, float] | None = None) -> tuple[str, str | None]:
     """理由の1行と、一番ズレた指標。どの指標も普段の範囲内なら「普段どおり」で、指標は None。"""
+    weights = weights or config.SCORE_WEIGHTS
     over = {m: v for m, v in z.items() if v >= config.SCORE_REASON_Z}
     if not over:
         return config.SCORE_REASON_NORMAL, None
-    top = max(over, key=lambda m: config.SCORE_WEIGHTS[m] * over[m])
+    top = max(over, key=lambda m: weights[m] * over[m])
     return config.SCORE_REASONS[top], top
 
 
@@ -110,14 +115,20 @@ def reason(z: dict[str, float]) -> tuple[str, str | None]:
 def compute_scores(
     user_id: str, start_ms: int, end_ms: int,
     db_path: Path | str | None = None, baseline: dict | None = None,
+    weights: dict[str, float] | None = None,
 ) -> pd.DataFrame | None:
     """start_ms〜end_ms の features_1min の分ごとにスコアを計算する。1行 = 1分。
 
     基準がまだないときは None（何も出さない）。判定保留の分は、score などを空にした行を作る。
+    weights を省略すると、weights.get_weights で決める（自己申告が少ないうちは手で決めた重み）。
     """
     baseline = baseline if baseline is not None else get_baseline(user_id, db_path=db_path)
     if not baseline:
         return None
+    if weights is None:
+        from core.analysis.weights import get_weights   # weights も score を読むので、ここで読む
+
+        weights = get_weights(user_id, db_path=db_path, baseline=baseline)["weights"]
 
     # なめらかにするため、少し前の分から読む
     read_from = start_ms - config.SCORE_SMOOTH_MIN * MIN_MS
@@ -138,11 +149,11 @@ def compute_scores(
                "level": None, "reason": None, "top_metric": None}
         if not row["pending"]:
             z = z_scores(rec, baseline)
-            dev = deviation(z)
+            dev = deviation(z, weights)
             if dev is not None:
                 row["deviation"] = dev
                 row["score_raw"] = to_score(dev)
-                row["reason"], row["top_metric"] = reason(z)
+                row["reason"], row["top_metric"] = reason(z, weights)
         rows.append(row)
     df = pd.DataFrame(rows, columns=COLUMNS)
     if df.empty:
