@@ -26,12 +26,12 @@ button { font: inherit; cursor: pointer; }
 
 /* パネルは上下にだけ動く。幅は窓に合わせ、左右には動かない（トラックパッドの横スワイプでもぶれない） */
 html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-behavior: none; }
-.panel { width: 100%; max-width: 360px; height: 480px; padding: 13px; display: flex; flex-direction: column; gap: 8px;
+.panel { width: 100%; max-width: 360px; height: 100vh; max-height: 522px; padding: 13px; display: flex; flex-direction: column; gap: 8px;
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; overflow-wrap: anywhere; }
 .panel > * { min-width: 0; }
 .panel__view { display: flex; flex-direction: column; gap: 8px; }
 .panel__loading { color: var(--sub); }
-.panel__footer { margin-top: auto; display: flex; justify-content: flex-end; }
+.panel__footer { display: flex; justify-content: flex-end; }   /* 上のカードとのすき間は、ほかと同じ 8px（.panel の gap） */
 .panel__pause { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; }
 
 .status-message, .score-card, .reason-button__button, .today-chart, .suggestion-card, .ruler__item {
@@ -63,15 +63,17 @@ html:has(> body > .panel), body:has(> .panel) { overflow: hidden; overscroll-beh
 
 .suggestion-card { min-height: 145px; padding: 22px 18px; display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border: 0; border-radius: 15px; }
 .suggestion-card__copy { min-width: 0; }
-.suggestion-card__label { margin: 0; color: var(--sub); font-size: 11px; }
-.suggestion-card__title { margin: 3px 0; font-size: 16px; font-weight: 700; }
+.suggestion-card__head { display: flex; align-items: baseline; gap: 8px; margin: 0; }   /* 「今やるなら ○○」を1行に */
+.suggestion-card__label { color: var(--sub); font-size: 11px; white-space: nowrap; }
+.suggestion-card__title { font-size: 16px; font-weight: 700; }
 .suggestion-card__copy { flex: 1; }
 .suggestion-card__assignment { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
 .suggestion-card__assignment:hover { border-color: var(--accent); }
 .suggestion-card__assignment.is-urgent { border-left: 4px solid var(--accent); }
-.suggestion-card__assignment-message { color: var(--sub); font-size: 11px; line-height: 1.4; }
-.suggestion-card__assignment-title { font-size: 14px; font-weight: 700; }
-.suggestion-card__assignment-meta { color: var(--sub); font-size: 11px; }
+.suggestion-card__assignment-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }   /* 授業名と〆切を横に並べる（入らなければ折り返す） */
+.suggestion-card__assignment-course { font-size: 15px; font-weight: 700; }
+.suggestion-card__assignment-due { font-size: 15px; font-weight: 700; }
+.suggestion-card__assignment-title { color: var(--sub); font-size: 11px; line-height: 1.4; }
 .suggestion-card__assignment-open { margin-top: 3px; color: var(--accent); font-size: 11px; font-weight: 600; }
 .suggestion-card__event { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--card); }
 .suggestion-card__event.is-urgent { border-left: 4px solid var(--accent); }

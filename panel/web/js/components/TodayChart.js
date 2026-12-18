@@ -2,6 +2,7 @@
 import { hhmm } from "../format.js";
 
 let chart = null;
+let animated = false;   // 一度描いたら、次からはアニメーションしない
 
 const HOUR_MS = 60 * 60 * 1000;
 const TICK_EVERY_HOURS = 3;          // 時刻の目盛りは、時計の3時間おき（0:00, 3:00, 6:00 …）
@@ -106,7 +107,7 @@ export function renderTodayChart(el, { history }) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 250 },
+      animation: animated ? false : { duration: 250 }, // 動くのは最初の1回だけ（読み直しのたびにぽよっと動かない）
       plugins: {
         legend: { display: false },
         tooltip: { callbacks: {
@@ -144,4 +145,5 @@ export function renderTodayChart(el, { history }) {
     },
     plugins: [chartBands],
   });
+  animated = true;
 }

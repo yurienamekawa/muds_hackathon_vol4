@@ -191,6 +191,40 @@ class ConsentTest(TempDataDir):
             self.assertFalse(launcher.ensure_consent())
         self.assertEqual(config.load_settings(), {})
 
+    def test_trial_saves_nothing(self):
+        """#53 体験モード：何も保存しない（次に開いたときもまた選べる）。送る／送らないも聞かない。"""
+        from app import launcher
+
+        calls = []
+
+        def answer(text, buttons, default, cancel=None):
+            calls.append(buttons)
+            return launcher.TRIAL
+
+        with mock.patch.object(launcher, "dialog", side_effect=answer), \
+                mock.patch.object(launcher, "set_login_item") as login:
+            self.assertEqual(launcher.ensure_consent(allow_trial=True), "trial")
+            self.assertEqual(launcher.ensure_consent(allow_trial=True), "trial")
+        self.assertEqual(config.load_settings(), {})
+        self.assertEqual(len(calls), 2)                       # 2回とも聞く。SYNC_TEXT は出さない
+        self.assertIn(launcher.TRIAL, calls[0])
+        login.assert_not_called()
+
+    def test_start_from_trial_does_not_offer_trial_again(self):
+        """体験モードの「記録を始める…」からは、同意の画面に体験モードのボタンを出さない。"""
+        from app import launcher
+
+        seen = []
+
+        def answer(text, buttons, default, cancel=None):
+            seen.append(buttons)
+            return launcher.START if launcher.START in buttons else "送らない"
+
+        with mock.patch.object(launcher, "dialog", side_effect=answer), mock.patch.object(launcher, "set_login_item"):
+            self.assertEqual(launcher.ensure_consent(), "start")
+        self.assertNotIn(launcher.TRIAL, seen[0])
+        self.assertIn("consent_ms", config.load_settings())
+
     def test_dialog_parses_button(self):
         from app import launcher
 

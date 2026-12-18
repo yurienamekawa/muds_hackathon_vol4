@@ -2,6 +2,8 @@
 
 1. 2つ目の起動なら何もせず終わる
 2. 初めて開いたとき：何を取るか・何に使うかを出して同意してもらう。データを送るか送らないかを選んでもらう
+   「体験モードで見る」を選んだら、許可も記録もなしで、仮のデータのメニューバーとパネルを出す（#53）。
+   体験モードのメニューの「記録を始める…」から、同意 → 許可 → 記録に進める
 3. 「入力監視」が許可されていなければ、設定画面を開いて案内して終わる（オンにしたら開き直してもらう）
 4. 記録・API（core）を別のプログラムとして起動する。落ちたら3回まで起動し直す
 5. このプログラムでメニューバーを出す。メニューバーの「終了」で記録も止める
@@ -39,8 +41,11 @@ CONSENT_TEXT = (
     "記録するもの：キーを押した・離した時刻と種類（文字／削除／Enter など）、"
     "マウスのクリック・スクロール・位置、使っているアプリの名前、スリープの時間、疲れ度合いの答え\n\n"
     "記録しないもの：打った文字、画面、サイト、ファイルの中身\n\n"
-    "記録はこの Mac の中に保存します。メニューバーの「一時停止」でいつでも止められます。"
+    "記録はこの Mac の中に保存します。メニューバーの「一時停止」でいつでも止められます。\n\n"
+    "ちょっと見てみたいだけなら「体験モード」へ。許可も記録もなしで、仮のデータで画面を見られます。"
 )
+START = "同意して始める"
+TRIAL = "体験モードで見る"
 SYNC_TEXT = (
     "研究への協力として、記録をチーム（Supabase）に送りますか？\n\n"
     "送るのは名前やメールアドレスのない番号つきの記録だけで、研究が終わったら消します。\n"
@@ -88,17 +93,23 @@ def dialog(text: str, buttons: list[str], default: str, cancel: str | None = Non
 # ----------------------------------------------------------------------
 # 1. 初めて開いたときの同意
 # ----------------------------------------------------------------------
-def ensure_consent() -> bool:
-    """同意済みなら True。初めてなら聞く。やめたら False。"""
+def ensure_consent(allow_trial: bool = False) -> str | None:
+    """同意済みなら "start"。初めてなら聞く。
+    allow_trial なら「体験モードで見る」も出し、選ばれたら "trial"（何も保存しない。次に開いたときもまた選べる）。
+    やめたら None。"""
     settings = config.load_settings()
     if settings.get("consent_ms"):
-        return True
-    if dialog(CONSENT_TEXT, ["やめる", "同意して始める"], "同意して始める", cancel="やめる") != "同意して始める":
-        return False
+        return "start"
+    buttons = ["やめる", TRIAL, START] if allow_trial else ["やめる", START]
+    choice = dialog(CONSENT_TEXT, buttons, START, cancel="やめる")
+    if allow_trial and choice == TRIAL:
+        return "trial"
+    if choice != START:
+        return None
     sync = dialog(SYNC_TEXT, ["送らない", "送る"], "送る") == "送る"
     config.save_settings({"consent_ms": int(time.time() * 1000), "sync": sync})
     set_login_item(True)          # 次から Mac を起動したら自動で始まるようにする（メニューで外せる）
-    return True
+    return "start"
 
 
 # ----------------------------------------------------------------------
@@ -215,7 +226,8 @@ class CoreProcess:
 
 
 # ----------------------------------------------------------------------
-def run() -> int:
+def run(trial: bool = False) -> int:
+    """trial：同意の画面を出さずに体験モードで開く（python app_main.py --trial）。"""
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S",
@@ -227,19 +239,33 @@ def run() -> int:
     if not single_instance.acquire("app"):
         log.info("もう開いています")
         return 0
-    if not ensure_consent():
+    choice = "trial" if trial else ensure_consent(allow_trial=True)
+    if choice is None:
         log.info("同意されなかったので終わります")
-        return 0
-    if not ensure_permission():
-        log.info("入力監視が許可されていないので終わります（オンにしてから開き直す）")
         return 0
 
     core = CoreProcess()
-    core.start()
+
+    def start_recording() -> bool:
+        """体験モードのメニューの「記録を始める…」。同意 → 許可 → 記録。始められたら True。"""
+        if ensure_consent() != "start" or not ensure_permission():
+            return False
+        core.start()
+        return True
+
+    if choice == "start" and not ensure_permission():
+        log.info("入力監視が許可されていないので終わります（オンにしてから開き直す）")
+        return 0
+    trial = choice == "trial"
+    if trial:
+        log.info("体験モードで開きます（許可なし・記録なし）")
+    else:
+        core.start()
     try:
         from menubar.app import MenubarApp
 
-        MenubarApp(app_mode=True, login_item=(login_item_enabled, set_login_item)).run()
+        MenubarApp(app_mode=True, login_item=(login_item_enabled, set_login_item),
+                   trial=trial, start_recording=start_recording if trial else None).run()
     finally:
         core.stop()
     return 0

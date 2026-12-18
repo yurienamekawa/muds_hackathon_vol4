@@ -99,6 +99,7 @@ export const actions = {
 
   start() {
     actions.refresh();
-    setInterval(actions.refresh, REFRESH_MS);
+    // 体験モードはメニューバーの子が8秒ごとに変わるので、パネルも4秒ごとに追いかける
+    setInterval(actions.refresh, api.TRIAL ? 4_000 : REFRESH_MS);
   },
 };
