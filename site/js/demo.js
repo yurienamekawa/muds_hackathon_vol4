@@ -134,16 +134,6 @@
     $("[data-download-meta]").textContent = "M1 以降の Mac 向け・zip は準備中です";
   }
 
-  // ページの切り替え（#try：ブラウザで体験／#mac：Mac に入れる）。体験のページを見ていないときは止めておく
-  const route = () => {
-    const view = location.hash === "#mac" ? "mac" : "try";
-    $all("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
-    $all("[data-tab]").forEach((a) => a.setAttribute("aria-current", String(a.dataset.tab === view)));
-    scrollTo(0, 0);
-  };
-  addEventListener("hashchange", route);
-  route();
-
   show(0);
   restartTimer();
   fetch("data/levels.json")
