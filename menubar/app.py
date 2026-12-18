@@ -7,6 +7,8 @@ rumps と pywebview は同じプログラムだとぶつかるので、本体・
 
 - 左クリック：アイコンの真下にパネル（panel/web の画面）が吹き出し（ポップオーバー）で出る。外を押すと閉じる
 - 右クリック：メニュー
+- 体験モード（#53）：.app で「体験モードで見る」を選んだとき。記録せず、仮のデータで5段階の子とパネルを見せる。
+  メニューの「記録を始める…」で同意 → 許可 → 記録に切り替わる
   今の状態（押せない行）／パネルを開く／今の疲れを申告／一時停止・再開／終了（メニューバーだけ終わる。記録は続く）
 
 パネルは Mac の WebKit で panel/web を表示するだけ（pywebview は使わない）。画面の中身はゆめか（#15〜#17）。
@@ -36,6 +38,9 @@ log = logging.getLogger(__name__)
 API = "http://127.0.0.1:8765"
 REFRESH_S = 60
 DEMO_SWITCH_S = 4.0
+TRIAL_SWITCH_S = 8.0          # 体験モードの子の切り替え（ゆっくりめ。審査員がメニューを見ている間に変わりすぎない）
+TRIAL_LINE = "体験モード中（記録していません）"
+START_TITLE = "記録を始める…"
 PANEL_SIZE = (360, 480)       # パネルの大きさ（幅, 高さ）
 ICON_SIZE = (24, 24)          # メニューバーのアイコンの大きさ（pt）
 PANEL_WEB_DIR = config.ROOT_DIR / "panel" / "web"
@@ -46,6 +51,15 @@ DEMO_SCORES = (
     ("very_tired", 72.0),
     ("exhausted", 90.0),
 )
+
+
+def demo_status(idx: int, trial: bool = False) -> dict:
+    """デモ・体験モードで出す /status の代わり。idx 番目の段階（5段階を順番に回す）。"""
+    level, score = DEMO_SCORES[idx % len(DEMO_SCORES)]
+    return {
+        "score": score, "level": level, "reason": TRIAL_LINE if trial else "デモ表示中（--demo）",
+        "pending": False, "baseline_ready": True, "recording": True,
+    }
 
 
 def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0):
@@ -73,7 +87,8 @@ class _QuietStaticHandler(SimpleHTTPRequestHandler):
 class DemoPanelServer:
     """デモのポップオーバー用に、モックUIをローカル配信する。"""
 
-    def __init__(self) -> None:
+    def __init__(self, trial: bool = False) -> None:
+        self.trial = trial
         handler = partial(_QuietStaticHandler, directory=str(PANEL_WEB_DIR))
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self._server.daemon_threads = True
@@ -82,7 +97,7 @@ class DemoPanelServer:
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self._server.server_port}/?mock=1"
+        return f"http://127.0.0.1:{self._server.server_port}/?mock=1" + ("&trial=1" if self.trial else "")
 
     def close(self) -> None:
         self._server.shutdown()
@@ -93,13 +108,13 @@ class DemoPanelServer:
 class Popover:
     """アイコンの真下に出す吹き出し。中に panel/web を表示する。"""
 
-    def __init__(self, button, demo: bool = False) -> None:
+    def __init__(self, button, demo: bool = False, trial: bool = False) -> None:
         from AppKit import NSPopover, NSViewController
         from Foundation import NSMakeRect
         from WebKit import WKWebView, WKWebViewConfiguration, WKWebsiteDataStore
 
         self.button = button
-        self.demo_server = DemoPanelServer() if demo else None
+        self.demo_server = DemoPanelServer(trial=trial) if demo else None
         w, h = PANEL_SIZE
         conf = WKWebViewConfiguration.alloc().init()
         # 画面のファイルをディスクに覚えない（pull やブランチの切り替えのあと、パネルだけ古い画面になるのを防ぐ）
@@ -133,6 +148,13 @@ class Popover:
     def close(self) -> None:
         if self.demo_server is not None:
             self.demo_server.close()
+
+    def use_live(self) -> None:
+        """体験モードから記録に切り替えたとき：次からは本物のパネル（API の /ui/）を出す。"""
+        if self.popover.isShown():
+            self.popover.performClose_(None)
+        self.close()
+        self.demo_server = None
 
 
 def _click_handler(app: "MenubarApp"):
@@ -170,35 +192,36 @@ def notify(title: str, message: str) -> None:
 
 class MenubarApp(rumps.App):
     def __init__(self, mock_level: str | None = None, demo: bool = False,
-                 app_mode: bool = False, login_item=None) -> None:
+                 app_mode: bool = False, login_item=None, trial: bool = False, start_recording=None) -> None:
         """app_mode：.app から開いたとき（#41）。「終了」で記録も止まる。
-        login_item：(今オンか, オン／オフにする) の関数の組。あれば「ログイン時に起動」をメニューに出す。"""
+        login_item：(今オンか, オン／オフにする) の関数の組。あれば「ログイン時に起動」をメニューに出す。
+        trial：体験モード（#53）。記録せず仮のデータを出す。start_recording（同意 → 許可 → 記録。始めたら True）が
+        あれば「記録を始める…」をメニューに出す。"""
         super().__init__("fatigue-log", title="…", quit_button=None)
         self.app_mode = app_mode
+        self.trial = trial
         self._login_item = login_item
+        self._start_recording = start_recording
+        self._starting: threading.Thread | None = None
+        self._start_ok = False
+        self._start_timer = rumps.Timer(self._check_started, 1.0)
         self.info = [rumps.MenuItem(""), rumps.MenuItem("")]
         self.open_item = rumps.MenuItem("パネルを開く", callback=self.open_panel)
         self.report_item = rumps.MenuItem("今の疲れを申告", callback=self.self_report)
         self.pause_item = rumps.MenuItem("一時停止", callback=self.toggle_pause)
-        extra = []
-        if login_item is not None:
-            self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
-            self.login_menu_item.state = int(bool(login_item[0]()))
-            extra = [self.login_menu_item]
-        # Google のログイン（クラスルーム #36）。.app ではターミナルから login できないので、メニューから行う
+        self.quit_item = rumps.MenuItem("終了（記録も止める）" if app_mode and not trial else "終了", callback=self.quit)
+        self._quit_key = self.quit_item.title          # rumps のメニューは最初の名前で探す
         self.google_item = None
         self._google_busy = False
-        if app_mode and classroom.can_login():
-            self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
-            extra.append(self.google_item)
-        # Google カレンダー（#37）。クラスルームとは別のアカウントのこともあるので、別の項目にする
         self.calendar_item = None
         self._calendar_busy = False
-        if app_mode and schedule.can_login():
-            self.calendar_item = rumps.MenuItem(self._calendar_title(), callback=self.calendar_login)
-            extra.append(self.calendar_item)
-        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item, *extra, None,
-                     rumps.MenuItem("終了（記録も止める）" if app_mode else "終了", callback=self.quit)]
+        self.start_item = None
+        if trial and start_recording is not None:
+            self.start_item = rumps.MenuItem(START_TITLE, callback=self.start_recording)
+        # 体験モードでは、記録に関係するメニュー（ログイン時に起動・Google）は記録を始めてから出す
+        extra = [] if trial else self._extra_items()
+        self.menu = [*self.info, None, self.open_item, self.report_item, self.pause_item,
+                     *([self.start_item] if self.start_item else []), *extra, None, self.quit_item]
         self.recording = True
         self.popover: Popover | None = None
         self._ns_menu = None
@@ -208,15 +231,34 @@ class MenubarApp(rumps.App):
         self._frame_idx = 0
         self._frame_interval = 0.0
         self._mock_level = mock_level
-        self._demo = demo
+        self._demo = demo or trial
         self._demo_idx = 0
         self._anim_timer = rumps.Timer(self._next_frame, 1.0)
-        self.timer = rumps.Timer(self.refresh, DEMO_SWITCH_S if demo else REFRESH_S)
+        self.timer = rumps.Timer(self.refresh, TRIAL_SWITCH_S if trial else DEMO_SWITCH_S if demo else REFRESH_S)
         self.timer.start()
         # アイコンの準備は起動したあとにしかできないので、少しあとで1回だけ行う
         self._setup_timer = rumps.Timer(self._setup_click, 0.2)
         self._setup_timer.start()
         self.refresh(None)
+
+    def _extra_items(self) -> list:
+        """記録しているときだけ出すメニュー（ログイン時に起動・Google のログイン）。"""
+        login_item = self._login_item
+        app_mode = self.app_mode
+        extra = []
+        if login_item is not None:
+            self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
+            self.login_menu_item.state = int(bool(login_item[0]()))
+            extra = [self.login_menu_item]
+        # Google のログイン（クラスルーム #36）。.app ではターミナルから login できないので、メニューから行う
+        if app_mode and classroom.can_login():
+            self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
+            extra.append(self.google_item)
+        # Google カレンダー（#37）。クラスルームとは別のアカウントのこともあるので、別の項目にする
+        if app_mode and schedule.can_login():
+            self.calendar_item = rumps.MenuItem(self._calendar_title(), callback=self.calendar_login)
+            extra.append(self.calendar_item)
+        return extra
 
     # ------------------------------------------------------------------
     # 左クリックでパネル、右クリックでメニュー
@@ -232,7 +274,7 @@ class MenubarApp(rumps.App):
             button.setTarget_(self._handler)
             button.setAction_("clicked:")
             button.sendActionOn_((1 << 2) | (1 << 4))  # 左ボタンを離した・右ボタンを離した
-            self.popover = Popover(button, demo=self._demo)
+            self.popover = Popover(button, demo=self._demo, trial=self.trial)
         except Exception:
             log.exception("パネルの準備ができませんでした。クリックでメニューを出します")
             if self._ns_menu is not None:
@@ -295,11 +337,7 @@ class MenubarApp(rumps.App):
         if self._demo:
             if advance_demo:
                 self._demo_idx = (self._demo_idx + 1) % len(DEMO_SCORES)
-            level, score = DEMO_SCORES[self._demo_idx]
-            return {
-                "score": score, "level": level, "reason": "デモ表示中（--demo）",
-                "pending": False, "baseline_ready": True, "recording": True,
-            }
+            return demo_status(self._demo_idx, trial=self.trial)
         if self._mock_level is not None:
             score = dict(DEMO_SCORES).get(self._mock_level, 50.0)
             return {
@@ -323,6 +361,8 @@ class MenubarApp(rumps.App):
         for item, cb in ((self.open_item, self.open_panel), (self.report_item, self.self_report),
                          (self.pause_item, self.toggle_pause)):
             item.set_callback(None if offline else cb)
+        if self.trial:
+            self.pause_item.set_callback(None)      # 体験モードは記録していないので、一時停止はない
         if self.google_item is not None and not self._google_busy:
             self.google_item.title = self._google_title()
         if self.calendar_item is not None and not self._calendar_busy:
@@ -339,6 +379,9 @@ class MenubarApp(rumps.App):
             fatigue = ask_fatigue()
             if fatigue is None:
                 return            # 自分から開いてやめたときは何も残さない
+            if self.trial:
+                notify("体験モードなので保存していません", "「記録を始める…」を選ぶと、答えも保存されるようになります")
+                return
             res = call("POST", "/self-report", {
                 "prompt_ms": prompt_ms, "response": "answered", "fatigue": fatigue, "answer_ms": now_ms(),
             })
@@ -348,6 +391,61 @@ class MenubarApp(rumps.App):
                        else "本体（python -m core.main）が新しいコードで動いているか確かめてください")
 
         threading.Thread(target=ask, daemon=True).start()   # ウィンドウを出している間もメニューバーを止めない
+
+    # ------------------------------------------------------------------
+    # 体験モード → 記録（#53）
+    # ------------------------------------------------------------------
+    def start_recording(self, sender) -> None:
+        if self._start_recording is None or (self._starting is not None and self._starting.is_alive()):
+            return
+
+        def run():
+            try:
+                self._start_ok = bool(self._start_recording())
+            except Exception:
+                log.exception("記録を始められませんでした")
+                self._start_ok = False
+
+        self._start_ok = False
+        sender.title = "記録の準備中…（出てきた画面を見てください）"
+        self._starting = threading.Thread(target=run, daemon=True)   # ダイアログ・許可を待つ間もメニューバーを止めない
+        self._starting.start()
+        self._start_timer.start()
+
+    def _check_started(self, _sender) -> None:
+        """記録を始める手続きが終わったか（1秒ごと、メニューバーの中で見る）。終わったら切り替える。"""
+        if self._starting is None or self._starting.is_alive():
+            return
+        self._start_timer.stop()
+        self._starting = None
+        if not self._start_ok:
+            if self.start_item is not None:
+                self.start_item.title = START_TITLE
+            return
+        self.switch_to_recording()
+
+    def switch_to_recording(self) -> None:
+        """体験モードをやめて、本物の記録の表示にする。"""
+        self.trial = False
+        self._demo = False
+        self._demo_idx = 0
+        if self.popover is not None:
+            self.popover.use_live()
+        # 「記録を始める…」のあった場所に、ログイン時に起動・Google のメニューを入れる
+        # （rumps のメニューは最初の名前で探すので、「準備中…」に変えてあっても START_TITLE で探す）
+        anchor = START_TITLE if self.start_item is not None else self._quit_key
+        for item in self._extra_items():
+            self.menu.insert_before(anchor, item)
+        if self.start_item is not None:
+            del self.menu[START_TITLE]
+            self.start_item = None
+        if self.app_mode:
+            self.quit_item.title = "終了（記録も止める）"
+        self.timer.stop()
+        self.timer.interval = REFRESH_S
+        self.timer.start()
+        self.refresh(None)
+        notify("記録を始めました", "1〜2日使うと、あなたの普段と比べたスコアが出ます")
 
     def toggle_pause(self, _sender) -> None:
         call("POST", "/recording/resume" if not self.recording else "/recording/pause")

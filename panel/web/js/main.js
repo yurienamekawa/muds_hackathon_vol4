@@ -32,7 +32,9 @@ function render(state) {
 if (MOCK) {
   const tag = document.createElement("p");
   tag.className = "panel__mock";
-  tag.textContent = "仮のデータで表示中（?mock=1）";
+  // 体験モード（#53。.app で「体験モードで見る」を選んだとき）は、審査員にもわかる言葉にする
+  const trial = new URLSearchParams(location.search).get("trial") === "1";
+  tag.textContent = trial ? "体験モード：仮のデータです（記録していません）" : "仮のデータで表示中（?mock=1）";
   document.querySelector(".panel").prepend(tag);
 }
 
