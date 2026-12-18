@@ -88,28 +88,38 @@ function profileHtml(type) {
     </section>`;
 }
 
-// 疲れやすい時間（#64）：0〜24時を12個の四角（1つ2時間）で出す。色は平均スコアの濃い・薄い。
-//   0点が白、100点がすごく濃い緑（まっすぐ比例）。ピークは決めない（山が2つある人もそのまま出る）。使っていない時間は灰色
-const NO_DATA = [214, 210, 199];                    // 使っていない時間（白＝0点と見分けられる灰色）
-const WHITE = [255, 255, 255];                      // 平均スコア 0
-const DEEP = [26, 74, 55];                          // 平均スコア 100（すごく濃い緑）
+// 疲れやすい時間（#64）：0〜24時を12個の四角（1つ2時間）で出す。色は平均スコアの濃い・薄い（緑だけ）。
+//   0点が白、100点がすごく濃い緑。ピークは決めない（山が2つある人もそのまま出る）。
+//   使っていない時間は塗らずに、うすい緑の点線の枠だけ（灰色・茶色は使わない）
+const GREENS = [                                    // 平均スコア → 色。途中もくすまずに緑らしい色を通る
+  [0, [255, 255, 255]], [25, [221, 238, 214]], [50, [160, 202, 156]],
+  [75, [84, 145, 106]], [100, [26, 74, 55]],
+];
 
-// 平均スコア（0〜100）→ 色。0 が白、100 がすごく濃い緑で、そのあいだはまっすぐ比例
+// 平均スコア（0〜100）→ 色。0 が白、100 がすごく濃い緑。データなしは null（塗らない）
 function shade(score) {
-  if (score == null) return `rgb(${NO_DATA.join(",")})`;
-  const t = Math.max(0, Math.min(100, score)) / 100;
-  return `rgb(${WHITE.map((c, k) => Math.round(c + (DEEP[k] - c) * t)).join(",")})`;
+  if (score == null) return null;
+  const v = Math.max(0, Math.min(100, score));
+  for (let i = 1; i < GREENS.length; i += 1) {
+    const [x1, c1] = GREENS[i];
+    const [x0, c0] = GREENS[i - 1];
+    if (v <= x1) {
+      const t = (v - x0) / (x1 - x0);
+      return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(",")})`;
+    }
+  }
+  return `rgb(${GREENS[GREENS.length - 1][1].join(",")})`;
 }
 
 // 四角1つで HOURS_PER_BOX 時間分（0〜2時、2〜4時…の12個）。色は、その時間の中で一番濃い色
-//   （その時間の平均スコアの一番高いもの）。どの時間も使っていなければ灰色
+//   （その時間の平均スコアの一番高いもの）。どの時間も使っていなければ、点線の枠だけ
 //   白に近い四角（WHITE_EDGE 点より下）は、背景にとけないようにうすい緑で縁取る
 const HOURS_PER_BOX = 2;
 const WHITE_EDGE = 20;
 const EDGE = "#c9dcc4";
 
 export function timeBoxes(hours) {
-  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は灰色にして崩れないように）
+  // いつも 0〜24時の12個を並べる（API が一部の時間しか返さなくても、ない時間は点線の枠にして崩れないように）
   const byHour = new Map(hours.map((h) => [h.hour, h.mean]));
   const boxes = [];
   for (let from = 0; from < 24; from += HOURS_PER_BOX) {
@@ -135,7 +145,8 @@ function timesHtml(peakHours) {
       <div class="detail-times__bars" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい">
         ${boxes.map((b) => {
           const v = ready ? b.mean : null;
-          const edge = v != null && v < WHITE_EDGE ? `; box-shadow: inset 0 0 0 1px ${EDGE}` : "";
+          if (v == null) return `<span class="is-empty" title="${b.from}〜${b.to}時（データなし）"></span>`;
+          const edge = v < WHITE_EDGE ? `; box-shadow: inset 0 0 0 1px ${EDGE}` : "";
           return `<span title="${b.from}〜${b.to}時" style="background: ${shade(v)}${edge}"></span>`;
         }).join("")}
       </div>
