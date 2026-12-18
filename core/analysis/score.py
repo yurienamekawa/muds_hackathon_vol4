@@ -222,11 +222,13 @@ def get_latest_score(user_id: str, db_path: Path | str | None = None) -> dict:
     {"minute_ms", "score", "level", "reason", "top_metric", "pending", "baseline_ready"}
     基準がまだないときは {"baseline_ready": False}（score などはなし）。
     """
-    if get_baseline(user_id, db_path=db_path) is None:
+    base = get_baseline(user_id, db_path=db_path)
+    if base is None:
         return {"baseline_ready": False}
+    team = any(v.get("team") for v in base.values())       # 自分の基準ができるまでの、チームの基準
     rows = _read(user_id, "", (), db_path, "ORDER BY minute_ms DESC LIMIT 1")
     if not rows:
-        return {"baseline_ready": True, "pending": True, "score": None}
+        return {"baseline_ready": True, "pending": True, "score": None, "baseline_team": team}
     r = rows[0]
     return {
         "minute_ms": r["minute_ms"],
@@ -236,6 +238,7 @@ def get_latest_score(user_id: str, db_path: Path | str | None = None) -> dict:
         "top_metric": r["top_metric"],
         "pending": bool(r["pending"]),
         "baseline_ready": True,
+        "baseline_team": team,
     }
 
 

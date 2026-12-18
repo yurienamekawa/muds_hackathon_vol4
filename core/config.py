@@ -149,6 +149,17 @@ BASELINE_MIN_DAYS = 1         # 最初の記録からこの日数たつまでは
 BASELINE_MIN_MINUTES = 120    # 判定保留でない分がこれより少なければ基準を作らない
 BASELINE_WINDOW_DAYS = 7      # 基準を作るときに見る日数（直近7日）
 BASELINE_UPDATE_MIN = 60      # 記録中に基準を作り直す間隔（分）。API の1分ごとの計算の中で呼ぶ
+# チームの基準（12/19）：自分の基準ができるまで（1日＋120分）は、チーム3人の基準の真ん中で比べる。
+#   使い始めてすぐスコアと段階が出る。自分の基準ができたら自動で自分の基準に切り替わる
+#   値は scripts/team_baseline.sql（Supabase の SQL Editor）の結果。None なら今までどおり「準備中」
+TEAM_BASELINE: dict | None = {   # 12/19、記録が多い上位3人の基準（15分ごとの区切りの中央値・MAD）の真ん中
+    "delete_rate": {"median": 0.0780, "mad": 0.0283},
+    "iki_iqr_ms": {"median": 138.75, "mad": 15.75},
+    "iki_median_ms": {"median": 156.0, "mad": 10.0},
+    "hold_median_ms": {"median": 72.0, "mad": 5.0},
+    "long_pause_count": {"median": 11.0, "mad": 4.0},
+    "app_switch_count": {"median": 18.0, "mad": 8.0},
+}
 
 # 疲労スコアの計算（Issue #10）
 # 最初の重み（チームの重み）：12/19、チームで自己申告が10件以上たまった3人（A・B・C、58件）の記録から回帰で決めた

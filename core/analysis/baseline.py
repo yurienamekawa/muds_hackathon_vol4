@@ -146,8 +146,9 @@ def update_baseline(
 # ----------------------------------------------------------------------
 # 3. 保存した基準を読む（#10 から使う）
 # ----------------------------------------------------------------------
-def get_baseline(user_id: str, db_path: Path | str | None = None) -> dict | None:
-    """本人の基準を返す。まだ作られていなければ None。
+def get_baseline(user_id: str, db_path: Path | str | None = None, team: bool = True) -> dict | None:
+    """本人の基準を返す。まだ作られていなければ、チームの基準（config.TEAM_BASELINE があれば）か None。
+    team=False なら本人の基準だけ（基準を作り直すかどうかを決めるときなど）。
 
     {"delete_rate": {"median": ..., "mad": ..., "n_minutes": ..., "created_ms": ...}, ...}
     MAD は 0 のこともある（長い停止やアプリ切り替えがほとんど 0 回の人など）。割り算するときは気をつける。
@@ -163,11 +164,24 @@ def get_baseline(user_id: str, db_path: Path | str | None = None) -> dict | None
     finally:
         conn.close()
     if not rows:
-        return None
+        return team_baseline() if team else None
     return {
         metric: {"median": median, "mad": mad, "n_minutes": n, "created_ms": created}
         for metric, median, mad, n, created in rows
     }
+
+
+def team_baseline() -> dict | None:
+    """チームの基準（config.TEAM_BASELINE）。自分の基準ができるまで使う。"team": True がつく。"""
+    if not config.TEAM_BASELINE:
+        return None
+    return {m: {"median": v["median"], "mad": v["mad"], "n_minutes": 0, "created_ms": 0, "team": True}
+            for m, v in config.TEAM_BASELINE.items()}
+
+
+def is_team(baseline: dict | None) -> bool:
+    """その基準がチームの基準か（自分の基準がまだないか）。"""
+    return bool(baseline) and any(v.get("team") for v in baseline.values())
 
 
 # ----------------------------------------------------------------------
