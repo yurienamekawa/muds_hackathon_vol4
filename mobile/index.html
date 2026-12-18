@@ -30,7 +30,7 @@
     .sub { margin: 6px 0 0; font-size: 13px; color: var(--sub); line-height: 1.5; }
     input[type=range] {
       appearance: none; -webkit-appearance: none; width: 100%; height: 52px;
-      display: block; margin: 28px 0 0; background: transparent; cursor: pointer; touch-action: pan-x;
+      display: block; margin: 28px 0 0; background: transparent; cursor: pointer; touch-action: none;
       --track: linear-gradient(90deg, var(--calm), var(--tired) 50%, var(--exhausted));
       --shadow: 0 3px 9px #42352536, 0 0 1px #43342330;
     }
@@ -93,6 +93,25 @@
       hint.textContent = "";                         // PC と同じく、数字は出さない（目盛りなしのバー）
       range.setAttribute("aria-valuetext", "選択済み");
       send.disabled = false;
+    });
+
+    // iPhone の Safari は、バーをタップしてもつまみが動かない（つまみをつかんで動かすしかない）。
+    // タップした場所・なぞった場所につまみを動かす
+    const THUMB = 34;
+    function moveTo(x) {
+      const r = range.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (x - r.left - THUMB / 2) / (r.width - THUMB)));
+      range.value = Math.round(ratio * 100);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    range.addEventListener("pointerdown", (e) => {
+      if (range.disabled) return;
+      e.preventDefault();
+      range.setPointerCapture(e.pointerId);
+      moveTo(e.clientX);
+    });
+    range.addEventListener("pointermove", (e) => {
+      if (!range.disabled && range.hasPointerCapture(e.pointerId)) moveTo(e.clientX);
     });
 
     send.addEventListener("click", async () => {
