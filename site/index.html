@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>みまもりん（仮）体験版</title>
-  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。1画面に3列で、まん中のメニューバー風の画面でキャラクターが8秒ごとに元気から限界まで変わり、本物と同じパネルも仮のデータで動く。右に説明と段階のボタン、左に Mac 版のダウンロードと入れ方。">
+  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。上に大きな名前と動くキャラクター。左に Mac の画面の見本があり、メニューバーのキャラクターが8秒ごとに元気から限界まで変わって、その下に本物と同じパネルが仮のデータで開く。画面の中のウィンドウに説明と段階のボタン。右に Mac 版のダウンロードと入れ方。">
   <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん（仮）」の体験版。ダウンロードなしで、ブラウザだけで触れます。">
   <link rel="icon" href="img/calm.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,13 +13,53 @@
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-  <header class="bar">
-    <span class="bar__logo"><img data-mimamorin alt="">みまもりん<small>（仮）</small></span>
-    <p class="bar__notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
+  <!-- 上：名前と、動くみまもりん -->
+  <header class="hero">
+    <h1 class="hero__name">みまもりん<small>（仮）</small></h1>
+    <img class="hero__buddy" data-mimamorin data-bounce alt="">
+    <p class="hero__notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
   </header>
 
   <main class="page">
-    <!-- 左：本物の Mac のメニューバーで使う（.app） -->
+    <!-- 左：Mac の画面の見本。メニューバーのみまもりんの下にパネルが開き、ウィンドウに説明と段階のボタン -->
+    <div class="mac" aria-label="Mac の画面の見本">
+      <div class="menubar">
+        <span class="menubar__apple" aria-hidden="true"></span>
+        <span class="menubar__app">Finder</span>
+        <span class="menubar__spacer"></span>
+        <button class="menubar__item" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-popover" title="パネルを開く・閉じる">
+          <img class="menubar__icon" data-mimamorin alt="みまもりん">
+          <span data-score>10</span>
+        </button>
+        <span class="menubar__clock" data-clock></span>
+      </div>
+      <div class="mac__desk">
+        <section class="win" aria-label="みまもりん">
+          <p class="win__lights" aria-hidden="true"><span></span><span></span><span></span></p>
+          <p class="catch">休むのだいじ！！</p>
+          <h2 class="title">疲れに気づく、<br>メニューバーの相棒。</h2>
+          <p class="lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる Mac のアプリです。</p>
+          <div class="buddy">
+            <img class="buddy__img" data-mimamorin alt="">
+            <div class="buddy__talk">
+              <p class="buddy__level"><span data-level-label>元気</span> <b data-score>10</b></p>
+              <p class="buddy__bubble" data-bubble></p>
+            </div>
+          </div>
+          <ol class="steps" data-steps></ol>
+          <div class="try__controls">
+            <button class="pill" type="button" data-play>一時停止</button>
+            <span class="hint">段階を押すと、そこへ移ります</span>
+          </div>
+        </section>
+        <div id="panel-popover" class="popover" data-popover>
+          <iframe class="popover__frame" title="パネル（仮のデータ）" data-panel
+            src="panel/index.html?mock=1&amp;trial=1&amp;web=1"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：本物の Mac のメニューバーで使う（.app） -->
     <section class="use" aria-label="Mac で使う">
       <h2 class="use__title">Mac のメニューバーで使う</h2>
       <p class="use__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、メニューバーにみまもりんが出ます。</p>
@@ -38,46 +78,6 @@
         <p class="cmd"><code data-cmd>xattr -cr /Applications/fatigue-log.app</code><button class="pill" type="button" data-copy>コピー</button></p>
       </details>
     </section>
-
-    <!-- まん中：Mac の画面の見本（メニューバーと本物のパネル） -->
-      <div class="mac" aria-label="Mac の画面の見本">
-        <div class="menubar">
-          <span class="menubar__apple" aria-hidden="true"></span>
-          <span class="menubar__app">Finder</span>
-          <span class="menubar__spacer"></span>
-          <button class="menubar__item" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-popover" title="パネルを開く・閉じる">
-            <img class="menubar__icon" data-mimamorin alt="みまもりん">
-            <span data-score>10</span>
-          </button>
-          <span class="menubar__clock" data-clock></span>
-        </div>
-        <div class="mac__desk">
-          <p class="mac__tip" data-tip>ここに住んでいます ↑</p>
-          <div id="panel-popover" class="popover" data-popover>
-            <iframe class="popover__frame" title="パネル（仮のデータ）" data-panel
-              src="panel/index.html?mock=1&amp;trial=1&amp;web=1"></iframe>
-          </div>
-        </div>
-      </div>
-
-    <!-- 右：説明と、段階のボタン -->
-      <section class="about" aria-label="みまもりん">
-        <p class="catch">休むのだいじ！！</p>
-        <h1 class="title">疲れに気づく、<br>メニューバーの相棒。</h1>
-        <p class="lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる Mac のアプリです。</p>
-        <div class="buddy">
-          <img class="buddy__img" data-mimamorin data-bounce alt="">
-          <div class="buddy__talk">
-            <p class="buddy__level"><span data-level-label>元気</span> <b data-score>10</b></p>
-            <p class="buddy__bubble" data-bubble></p>
-          </div>
-        </div>
-        <ol class="steps" data-steps></ol>
-        <div class="try__controls">
-          <button class="pill" type="button" data-play>一時停止</button>
-          <span class="hint">段階を押すと、そこへ移ります</span>
-        </div>
-      </section>
   </main>
 
   <p class="foot">みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>

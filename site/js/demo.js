@@ -120,10 +120,19 @@
     const open = popover.hidden;
     popover.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
-    $("[data-tip]").textContent = open ? "ここに住んでいます ↑" : "押すとパネルが開きます ↑";
   });
 
-  // メニューバーの時計（日本時間）
+  // パネルの吹き出しの三角を、メニューバーのみまもりんの真下に合わせる
+  const aim = () => {
+    const icon = toggle.getBoundingClientRect();
+    const box = popover.getBoundingClientRect();
+    const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
+    popover.style.setProperty("--arrow-right", right + "px");
+  };
+  const watch = new ResizeObserver(aim);
+  watch.observe(document.body);
+
+    // メニューバーの時計（日本時間）
   const clock = $("[data-clock]");
   const tick = () => {
     clock.textContent = new Date().toLocaleString("ja-JP", {
