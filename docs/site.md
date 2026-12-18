@@ -8,7 +8,7 @@
 site/
   index.html          ページ（体験版の帯、メニューバー風の画面、段階のボタン、パネル、一番下に小さくダウンロード）
   css/site.css        見た目
-  js/demo.js          4秒ごとに段階を変えて、パネルに今の段階を渡す。zip の場所（DOWNLOAD_URL）もここ
+  js/demo.js          8秒ごとに段階を変えて、パネルに今の段階を渡す。zip の場所（DOWNLOAD_URL）もここ
   img/                みまもりんの絵（メニューバーと同じ人型の5段階×2コマ）
   data/levels.json    段階ごとのスコア・理由・提案・課題・予定（scripts/make_site_levels.py で作る）
 ```

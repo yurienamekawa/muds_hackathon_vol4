@@ -8,7 +8,7 @@
   // ダウンロードの zip の場所。決まったらここに入れる（空のあいだは「準備中」と出る）
   const DOWNLOAD_URL = "";
 
-  const STAGE_MS = 4000;   // 1段階を見せる時間（.app の体験モードと同じ4秒）
+  const STAGE_MS = 8000;   // 1段階を見せる時間（.app の体験モードと同じ8秒。menubar/app.py の TRIAL_SWITCH_S）
   // みまもりんの2コマを切り替える間隔（ミリ秒）。疲れるほどゆっくり（menubar/view.py の FRAME_INTERVALS と同じ）
   const FRAME_MS = { calm: 360, slightly_tired: 500, tired: 900, very_tired: 700, exhausted: 1600 };
 
