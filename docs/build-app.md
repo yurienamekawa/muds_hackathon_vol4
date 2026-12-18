@@ -25,11 +25,12 @@ bash scripts/build_app.sh
 - 入れてよいのは「デスクトップ アプリ」の OAuth クライアント（JSON の中が `"installed"`）だけ。Web アプリ用なら止まる
   - デスクトップ アプリのクライアントは、アプリの中に入れて配る前提で作られている（Google もそう説明している）。
     これだけでは誰かのアカウントには入れない。ログインはそれぞれが自分のアカウントでする
-- 使う人は、メニューバーのメニュー →「Google にログイン（クラスルーム）」→ ブラウザで自分の大学のアカウントで許可する。
-  トークンは `~/Library/Application Support/fatigue-log/google_token.json` に入る（.app の中ではない）
+- 使う人は、メニューバーのメニュー →「クラスルーム：つないでいません」→「クラスルームにログイン…」→ ブラウザでアカウントを選んで許可する。
+  カレンダーも同じように「カレンダー：…」の下から、別のアカウントでつなげる（#62。docs/classroom.md の「別々のアカウントでつなぐ」）。
+  トークンは `~/Library/Application Support/fatigue-log/google_token.json`（カレンダーは `google_calendar_token.json`）に入る（.app の中ではない）
 - 読む順：`~/Library/Application Support/fatigue-log/credentials.json`（自分で置いたもの）→ `.app` の中のもの
 - Google Cloud の「OAuth 同意画面」が**テスト中**のあいだは、使う人を「テストユーザー」に足しておく（足していないと `access_denied`）。
-  テスト中は7日ほどでログインが切れるので、そのときはメニューから「Google にログインし直す」
+  テスト中は7日ほどでログインが切れるので、そのときはメニューから「別のアカウントでつなぎ直す…」で同じアカウントを選び直す
 - `data/credentials.json` がなければ、クラスルームなしの `.app` ができる（ほかの機能はそのまま）
 
 ## 自分の Mac で試す

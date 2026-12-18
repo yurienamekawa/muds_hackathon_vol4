@@ -39,20 +39,40 @@ Google Cloud の設定は**チームで1回**（誰か1人）、ログインは*
 1. `credentials.json` を `data/credentials.json` に置く
 2. ライブラリを入れる：`pip install -r requirements.txt`
 3. `python -m core.classroom login`
-   - ブラウザが開くので、**クラスルームで使っている大学のアカウント**でログイン
+   - ブラウザが開いて「アカウントを選ぶ」画面が出るので、**クラスルームで使っている大学のアカウント**を選ぶ（毎回出る）
    - 「Google はこのアプリを確認していません」と出たら「続行」（テスト中のアプリなので出る）
-   - 読み取りだけの権限（授業の一覧・自分の課題と提出状況）を許可する
+   - 読み取りだけの権限（授業の一覧・自分の課題と提出状況）と、メールアドレスを見る権限（どのアカウントでつないだかを出すため）を許可する
    - `data/google_token.json` ができる（GitHub に上げない）
 4. `python -m core.classroom list` で、期限が近い課題と「提出済み／未提出」が出れば成功
 5. あとはいつもどおり `python -m core.main`。`data/credentials.json` があれば自動で使う
 
-- `.app`（#41）を使う人は、自分で置かなくてよい。`.app` の中に入っているので、メニュー →「Google にログイン（クラスルーム）」だけ（docs/build-app.md）
+- `.app`（#41）を使う人は、自分で置かなくてよい。`.app` の中に入っているので、メニュー →「クラスルーム：つないでいません」→「クラスルームにログイン…」だけ（docs/build-app.md）
+
+## 別々のアカウントでつなぐ（クラスルームは大学、カレンダーは自分のアカウント。#62）
+クラスルームとカレンダーは、それぞれ好きな Google アカウントでつなげる。
+
+- ログインのたびに「アカウントを選ぶ」画面が出る。ブラウザでいつも使っているアカウントで勝手に進まないので、ここでつなぎたいほうを選ぶ
+- どちらにどのアカウントでつないだかは、メニューバーのメニューに出る
+  - `クラスルーム：s1234567@xxx.ac.jp`
+  - `カレンダー：yourname@gmail.com`
+  - 項目の上にマウスをのせると「別のアカウントでつなぎ直す…」「○○からログアウト」が出る
+- ターミナルなら `python -m core.classroom login` ／ `logout`、`python -m core.schedule login` ／ `logout`
+- **片方だけログアウトしても、もう片方はそのまま使える**。片方だけつないでいても動く（課題だけ・予定だけ）
+- ログアウトすると、そのつなぎ先のトークンと、前回取ってきた課題（予定）を消す
+- メールアドレスは `data/google_accounts.json` に置いて**メニューに出すだけ**。ログ・SQLite・Supabase には入れない
+- #62 より前にログインした人は「クラスルーム：つないでいます（ログインし直すとアカウントが出ます）」と出る。そのままでも動く
+
+### 2つのアカウントを両方「テストユーザー」に入れる
+Google Cloud の「OAuth 同意画面」がテスト中のあいだは、**つなぐアカウントを全部**テストユーザーに入れておく（手順1-4）。
+大学のアカウントだけ入れて、カレンダーを Gmail でつなごうとすると、カレンダーのほうだけ **`access_denied`** になる。
+3人なら、それぞれの大学のアカウントと、カレンダーで使うアカウントを足す（最大100人まで入る）。
 
 ### うまくいかないとき
 - **「アクセスがブロックされました」「管理者がアクセスを制限しています」**：大学が外部アプリを止めている。
   この場合は Classroom API は使えないので、Mac のカレンダーアプリから期限だけ読む方法（提出済みは分からない）に切り替える
 - **「access_denied」「テストユーザーではない」**：手順1-4 のテストユーザーにそのアカウントが入っているか確かめる
-- **トークンが切れた**：`data/google_token.json` を消して、もう一度 `login`
+- **トークンが切れた**：もう一度 `python -m core.classroom login`（.app ならメニューの「別のアカウントでつなぎ直す…」で同じアカウントを選ぶ）
+- **ちがうアカウントでつないでしまった**：`python -m core.classroom logout` してから `login`、またはメニューの「別のアカウントでつなぎ直す…」
 - 使わないときは `.env` に `CLASSROOM=off`
 
 ## 仕組み
@@ -63,6 +83,9 @@ Google Cloud の設定は**チームで1回**（誰か1人）、ログインは*
 | core/api/service.py | `/suggestion` に `assignment` を足す、`POST /assignments/open`、1分ごとの計算で取りなおし |
 | panel/web/js/components/SuggestionCard.js | 課題名・授業・「〆切まであと○時間」、押すとクラスルームを開く |
 
-使う権限（読むだけ）：`classroom.courses.readonly`、`classroom.student-submissions.me.readonly`（＝`classroom.coursework.me.readonly` の別名。自分の課題と提出状況）
+使う権限（読むだけ）：`classroom.courses.readonly`、`classroom.student-submissions.me.readonly`（＝`classroom.coursework.me.readonly` の別名。自分の課題と提出状況）、
+`openid`・`userinfo.email`（どのアカウントでつないだかをメニューに出すため。#62）
+
+ログインの共通部分（アカウントを選ぶ画面、メールアドレスの記録、ログアウト）は core/google_account.py
 
 - ログインで「Scope has changed」と出たら：最新を取ってきて、`data/google_token.json` があれば消して、もう一度 `login`

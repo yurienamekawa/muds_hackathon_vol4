@@ -255,10 +255,14 @@ class LoginTest(unittest.TestCase):
     def test_login_saves_calendar_token_only(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            creds = mock.Mock(to_json=lambda: '{"token": "x"}')
-            flow = mock.Mock(run_local_server=lambda port: creds)
+            creds = mock.Mock(to_json=lambda: '{"token": "x"}', id_token=None)
+            flow = mock.Mock(run_local_server=lambda port, prompt: creds)
             fake = mock.Mock(InstalledAppFlow=mock.Mock(from_client_secrets_file=lambda path, scopes: flow))
+            (d / "credentials.json").write_text("{}")
             with mock.patch.dict(sys.modules, {"google_auth_oauthlib.flow": fake}), \
+                    mock.patch.object(config, "CLASSROOM_CREDENTIALS_PATH", d / "credentials.json"), \
+                    mock.patch.object(config, "GOOGLE_ACCOUNTS_PATH", d / "accounts.json"), \
+                    mock.patch.object(config, "CALENDAR_CACHE_PATH", d / "cal_cache.json"), \
                     mock.patch.object(config, "GOOGLE_CALENDAR_TOKEN_PATH", d / "cal.json"), \
                     mock.patch.object(config, "GOOGLE_TOKEN_PATH", d / "classroom.json"):
                 schedule.login()

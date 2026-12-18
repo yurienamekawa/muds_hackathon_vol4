@@ -21,6 +21,7 @@ Google カレンダーも、Mac の「カレンダー」に Google アカウン�
 
 使い方:
     python -m core.schedule login     Google カレンダーにログインする（最初に1回。ブラウザが開く）
+    python -m core.schedule logout    Google カレンダーからログアウトする（クラスルームのログインはそのまま）
     python -m core.schedule allow     Mac の「カレンダー」を読む許可を出す（最初に1回。許可の画面が出る）
     python -m core.schedule list      今日と明日の予定を取ってきて表示する
 """
@@ -35,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from core import config
+from core import config, google_account
 
 log = logging.getLogger(__name__)
 
@@ -174,7 +175,12 @@ GOOGLE_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 
 
 def google_logged_in() -> bool:
-    return config.GOOGLE_CALENDAR_TOKEN_PATH.exists()
+    return google_account.logged_in("calendar")
+
+
+def account_email() -> str | None:
+    """Google カレンダーにつないでいるアカウントのメールアドレス（メニューバーに出すだけ）。"""
+    return google_account.email("calendar")
 
 
 def can_login() -> bool:
@@ -182,17 +188,16 @@ def can_login() -> bool:
     return config.CLASSROOM_CREDENTIALS_PATH.exists()
 
 
-def login() -> None:
-    """ブラウザで Google カレンダーにログインして、トークンを保存する（.app のメニュー「Google カレンダーにログイン」から）。
-    前のトークンがあってもログインし直す。失敗したら前のトークンはそのまま残る。"""
-    from google_auth_oauthlib.flow import InstalledAppFlow
+def login() -> str | None:
+    """ブラウザでアカウントを選んで Google カレンダーにログインし、トークンを保存する（.app のメニューから）。
+    クラスルームとは別のアカウントでもよい（#62）。前のトークンがあってもログインし直す。
+    失敗したら前のトークンはそのまま残る。つないだメールアドレスを返す。"""
+    return google_account.save_login("calendar", google_account.browser_login(GOOGLE_SCOPES))
 
-    flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), GOOGLE_SCOPES)
-    creds = flow.run_local_server(port=0)
-    token_path = config.GOOGLE_CALENDAR_TOKEN_PATH
-    token_path.parent.mkdir(parents=True, exist_ok=True)
-    token_path.write_text(creds.to_json(), encoding="utf-8")
-    os.chmod(token_path, 0o600)
+
+def logout() -> None:
+    """Google カレンダーだけログアウトする（クラスルームはそのまま）。"""
+    google_account.logout("calendar")
 
 
 def _google_credentials(interactive: bool):
@@ -209,13 +214,9 @@ def _google_credentials(interactive: bool):
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     elif interactive:
-        from google_auth_oauthlib.flow import InstalledAppFlow
-
-        if not config.CLASSROOM_CREDENTIALS_PATH.exists():
-            raise FileNotFoundError(
-                f"{config.CLASSROOM_CREDENTIALS_PATH} がありません（クラスルームと同じファイル。docs/classroom.md）")
-        flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), GOOGLE_SCOPES)
-        creds = flow.run_local_server(port=0)
+        creds = google_account.browser_login(GOOGLE_SCOPES)
+        google_account.save_login("calendar", creds)
+        return creds
     else:
         raise PermissionError("Google カレンダーにログインしていません（python -m core.schedule login）")
     token_path.parent.mkdir(parents=True, exist_ok=True)
@@ -405,9 +406,14 @@ def _main(argv: list[str]) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     cmd = argv[0] if argv else "list"
     if cmd == "login":
-        _google_credentials(interactive=True)
-        print(f"ログインできました。トークンを {config.GOOGLE_CALENDAR_TOKEN_PATH} に保存しました（GitHub に上げない）")
+        address = login()
+        print(f"{address or 'Google'} でログインできました。"
+              f"トークンを {config.GOOGLE_CALENDAR_TOKEN_PATH} に保存しました（GitHub に上げない）")
         print("記録（python -m core.main）を起動し直すと、予定を使い始めます")
+        return 0
+    if cmd == "logout":
+        logout()
+        print("Google カレンダーからログアウトしました（クラスルームのログインはそのまま）")
         return 0
     if cmd == "allow":
         if authorized():

@@ -12,10 +12,13 @@
 - 課題名・授業名は**このパソコンの中だけ**で使う。data/classroom_cache.json に置くだけで、
   SQLite（Supabase に送るもの）には書かない
 - ログイン情報（data/credentials.json、data/google_token.json）は GitHub に上げない・AI に貼らない
+- カレンダーとは別の Google アカウントでつないでよい（#62）。ログインのたびにアカウントを選ぶ画面が出る。
+  つないだアカウントのメールアドレスは data/google_accounts.json に置くだけ（core/google_account）
 
 使い方:
     python -m core.classroom login     ブラウザで Google にログインして、許可する（最初に1回）
     python -m core.classroom list      期限が近い課題を取ってきて表示する
+    python -m core.classroom logout    ログアウトする（カレンダーのログインはそのまま）
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from core import config
+from core import config, google_account
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +46,6 @@ SCOPES = [
     "https://www.googleapis.com/auth/classroom.courses.readonly",
     "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
 ]
-os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 SUBMITTED_STATES = {"TURNED_IN", "RETURNED"}   # 提出済み（返却済みも含む）
 LINK_PREFIX = "https://classroom.google.com/"   # パネルから開いてよいのはクラスルームのページだけ
 
@@ -108,7 +110,7 @@ def refresh_if_stale(now: int, path: Path | None = None) -> bool | None:
     try:
         creds = _credentials(interactive=False)
         if creds is None:
-            log.info("クラスルーム：まだログインしていません（python -m core.classroom login。.app ならメニューの「Google にログイン」）")
+            log.info("クラスルーム：まだログインしていません（python -m core.classroom login。.app ならメニューの「クラスルーム：つないでいません」から）")
             return False
         assignments = fetch_assignments(_service(creds), now)
     except Exception as e:   # ネットがない、ログインが切れた など。前回の分を使う
@@ -135,23 +137,17 @@ def _credentials(interactive: bool):
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     elif interactive:
-        creds = _browser_login()
+        creds = google_account.browser_login(SCOPES)
+        google_account.save_login("classroom", creds)
+        return creds
     else:
         return None
     _save_token(creds)
     return creds
 
 
-def _browser_login():
-    from google_auth_oauthlib.flow import InstalledAppFlow
-
-    if not config.CLASSROOM_CREDENTIALS_PATH.exists():
-        raise FileNotFoundError(f"{config.CLASSROOM_CREDENTIALS_PATH} がありません（docs/classroom.md を見て作る）")
-    flow = InstalledAppFlow.from_client_secrets_file(str(config.CLASSROOM_CREDENTIALS_PATH), SCOPES)
-    return flow.run_local_server(port=0)
-
-
 def _save_token(creds) -> None:
+    """更新したトークンを保存する（アカウントは変わらないので、メールアドレスはそのまま）。"""
     token_path = config.GOOGLE_TOKEN_PATH
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(creds.to_json(), encoding="utf-8")
@@ -164,13 +160,26 @@ def can_login() -> bool:
 
 
 def logged_in() -> bool:
-    return config.GOOGLE_TOKEN_PATH.exists()
+    return google_account.logged_in("classroom")
 
 
-def login() -> None:
-    """ブラウザで Google にログインして、トークンを保存する（.app のメニュー「Google にログイン」から）。
-    前のトークンがあってもログインし直す。失敗したら前のトークンはそのまま残る。"""
-    _save_token(_browser_login())
+def account_email() -> str | None:
+    """つないでいるアカウントのメールアドレス（メニューバーに出すだけ）。"""
+    return google_account.email("classroom")
+
+
+def login() -> str | None:
+    """ブラウザでアカウントを選んで Google にログインし、トークンを保存する（.app のメニューから）。
+    前のトークンがあってもログインし直す。失敗したら前のトークンはそのまま残る。つないだメールアドレスを返す。"""
+    global _last_try_ms
+    address = google_account.save_login("classroom", google_account.browser_login(SCOPES))
+    _last_try_ms = None     # 次の計算ですぐ取りに行く
+    return address
+
+
+def logout() -> None:
+    """クラスルームだけログアウトする（カレンダーはそのまま）。"""
+    google_account.logout("classroom")
 
 
 def _service(creds):
@@ -271,8 +280,12 @@ def _main(argv: list[str]) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     cmd = argv[0] if argv else "list"
     if cmd == "login":
-        _credentials(interactive=True)
-        print(f"ログインできました。トークンを {config.GOOGLE_TOKEN_PATH} に保存しました（GitHub に上げない）")
+        address = login()
+        print(f"{address or 'Google'} でログインできました。トークンを {config.GOOGLE_TOKEN_PATH} に保存しました（GitHub に上げない）")
+        return 0
+    if cmd == "logout":
+        logout()
+        print("クラスルームからログアウトしました（カレンダーのログインはそのまま）")
         return 0
     if cmd == "list":
         now = int(_time.time() * 1000)
