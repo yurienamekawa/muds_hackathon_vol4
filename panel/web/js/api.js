@@ -88,7 +88,8 @@ export async function getDetail() {
   return {
     fatigueType: { status: t.status, metric: t.metric, tiredMinutes: t.tired_minutes, minutesNeeded: t.minutes_needed },
     peakHours: {
-      status: p.status, peakHour: p.peak_hour, minutes: p.minutes, minutesNeeded: p.minutes_needed,
+      status: p.status, minutes: p.minutes, minutesNeeded: p.minutes_needed, days: p.days,
+      // 0〜23時。mean が null の時間は「データなし」（#64）
       hours: p.hours.map((h) => ({ hour: h.hour, mean: h.mean, level: h.level })),
     },
     forecast: {
@@ -297,15 +298,19 @@ function mockBase(method, path, body) {
   if (base === "/detail") {
     // 画面のデザインの見本の値（ゆめかさんのパネル #38）
     const forecast = [22, 30, 39, 43, 36, 44, 54, 63, 72, 67, 55, 49, 42];
-    const peaks = [0, 0, 1, 1, 0, 2, 3, 3, 2, 1, 1, 2];
+    // 0〜23時の平均スコア（null = 使っていない時間）。昼すぎと夜に2つ山がある人
+    const hourMeans = [null, null, null, null, null, null, null, null, 6, 12, 24, 30, 28, 38, 52, 61, 55, 42, 34, null, 40, 58, 66, null];
     const tomorrow = new Date(now).getDay();    // 明日の曜日（0 = 月曜）。getDay は今日（0 = 日曜）
     return Promise.resolve({
       fatigue_type: ready
         ? { status: "ready", metric: "delete_rate", tired_minutes: 64, minutes_needed: 30, z: {} }
         : { status: "learning", metric: null, tired_minutes: 0, minutes_needed: 30, z: {} },
       peak_hours: {
-        status: ready ? "ready" : "learning", peak_hour: ready ? 15 : null, minutes: ready ? 900 : 20, minutes_needed: 60,
-        hours: peaks.map((level, i) => ({ hour: 9 + i, mean: null, minutes: 0, level: ready ? level : 0 })),
+        status: ready ? "ready" : "learning", minutes: ready ? 900 : 20, minutes_needed: 60, days: ready ? 6 : 1,
+        hours: hourMeans.map((mean, hour) => ({
+          hour, mean: ready ? mean : null, days: mean == null ? 0 : 4, minutes: mean == null ? 0 : 120,
+          level: ready && mean != null ? Math.min(4, Math.floor(mean / 20)) : 0,
+        })),
       },
       forecast: {
         status: ready ? "ready" : "learning", basis: ready ? "weekday" : null, date: "", weekday: tomorrow, days: ready ? 3 : 0,

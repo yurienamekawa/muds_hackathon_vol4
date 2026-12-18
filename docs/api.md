@@ -169,8 +169,9 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 {
   "fatigue_type": { "status": "ready", "metric": "delete_rate", "tired_minutes": 64, "minutes_needed": 30,
                     "z": { "delete_rate": 1.8, "iki_median_ms": 0.4 } },
-  "peak_hours": { "status": "ready", "peak_hour": 15, "minutes": 840, "minutes_needed": 60,
-                  "hours": [ { "hour": 9, "mean": 31.2, "minutes": 70, "level": 0 } ] },
+  "peak_hours": { "status": "ready", "minutes": 840, "minutes_needed": 60, "days": 6,
+                  "hours": [ { "hour": 0, "mean": null, "days": 0, "minutes": 0, "level": 0 },
+                             { "hour": 15, "mean": 61.0, "days": 4, "minutes": 210, "level": 3 } ] },
   "forecast": { "status": "ready", "basis": "weekday", "date": "2026-12-16", "weekday": 2, "days": 3, "minutes": 900, "minutes_needed": 60,
                 "threshold": 60.0, "hours": [ { "hour": 9, "mean": 22.0, "low": 17.0, "high": 29.0 } ],
                 "peak": { "hour": 17, "score": 72.0 }, "rest_hour": 15, "events": [] }
@@ -180,7 +181,9 @@ v0.1 からの主な変更：疲れの段階を #10 に合わせて英語の5段
 - `fatigue_type`：疲れているとき（スコア60以上の分、自己申告60以上の前15分）に、普段からいちばんズレる指標（`metric`）。
   `z` はその平均（#10 と同じ向きをそろえたズレ）。タイプの名前は画面（format.js の FATIGUE_TYPES）
   （delete_rate うっかり／iki_median_ms スローダウン／iki_iqr_ms リズム崩れ／long_pause_count フリーズ／app_switch_count そわそわ／hold_median_ms ずっしり）
-- `peak_hours`：直近14日のスコアの、時間帯（日本時間 9〜20時）ごとの平均。`level` は本人の中での濃さ 0〜3
+- `peak_hours`（#64）：全部の記録の、時間帯（日本時間 0〜23時の24個）ごとの平均スコア。**その日ごとに1時間ずつ平均してから、日をまたいで平均**（長く使った日に引っぱられない）。
+  その時間を使った日（5分以上）が2日より少なければ `mean` は `null`（データなし）。ピークは決めない（画面は濃い・薄いのグラデーションだけ）。
+  `level` はメニューバーの子と同じ5段階の区切り（0〜4）。`days` はその時間を使った日数
 - `forecast`：明日の時間帯（9〜21時）ごとの、過去8週の全部の日のスコアの平均。**明日と同じ曜日の日は重み3倍**（config の DETAIL_FORECAST_WEEKDAY_WEIGHT）。
   `low`〜`high` は分ごとのスコアの（重みつき）25%〜75%。
   `basis`：`weekday` = 同じ曜日のデータが2日以上ある（画面は「いつもの○曜日」）／`all` = まだ少ない（画面は「これまでの平均」）／`learning` のときは `null`。

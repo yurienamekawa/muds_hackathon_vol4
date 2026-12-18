@@ -135,27 +135,53 @@ class DetailTest(unittest.TestCase):
 
     # --- 疲れやすい時間 -------------------------------------------------
     def test_peak_hours(self):
-        """時間帯（日本時間）ごとの平均。一番高い時間帯がピークで、濃さは0〜3。"""
+        """#64：0〜24時、その日ごとに平均してから日をまたいで平均。濃さはメニューバーの子と同じ5段階。ピークは決めない。"""
         for day in (13, 14):
-            self.scores(jst(2026, 12, day, 9), 60, 20)
-            self.scores(jst(2026, 12, day, 12), 60, 40)
-            self.scores(jst(2026, 12, day, 15), 60, 70)
+            self.scores(jst(2026, 12, day, 9), 60, 10)
+            self.scores(jst(2026, 12, day, 12), 60, 45)
+            self.scores(jst(2026, 12, day, 22), 60, 85)       # 夜の時間も出る
         p = detail.peak_hours("test", NOW, db_path=self.path)
         self.assertEqual(p["status"], "ready")
-        self.assertEqual(p["peak_hour"], 15)
+        self.assertNotIn("peak_hour", p)
+        self.assertEqual(p["days"], 2)
         by_hour = {h["hour"]: h for h in p["hours"]}
-        self.assertEqual(len(p["hours"]), 12)
-        self.assertEqual(by_hour[15]["level"], 3)
-        self.assertEqual(by_hour[9]["level"], 0)
-        self.assertEqual(by_hour[12]["level"], 1)
+        self.assertEqual(len(p["hours"]), 24)
+        self.assertEqual((by_hour[9]["level"], by_hour[12]["level"], by_hour[22]["level"]), (0, 2, 4))
+        self.assertEqual(by_hour[22]["mean"], 85)
+        self.assertEqual(by_hour[9]["days"], 2)
         self.assertIsNone(by_hour[10]["mean"])
         self.assertEqual(by_hour[9]["minutes"], 120)
+
+    def test_peak_hours_each_day_counts_the_same(self):
+        """長く使った日に引っぱられない：60分の日（80点）と5分の日（20点）は同じ重みで、平均は50。"""
+        self.scores(jst(2026, 12, 13, 15), 60, 80)
+        self.scores(jst(2026, 12, 14, 15), 5, 20)
+        p = detail.peak_hours("test", NOW, db_path=self.path)
+        self.assertEqual({h["hour"]: h for h in p["hours"]}[15]["mean"], 50)
+
+    def test_peak_hours_needs_two_days(self):
+        """1日だけ使った時間は出さない（たまたまの1日で決まらない）。5分に満たない日も数えない。"""
+        self.scores(jst(2026, 12, 13, 15), 60, 80)
+        self.scores(jst(2026, 12, 14, 15), 4, 80)
+        self.scores(jst(2026, 12, 13, 10), 60, 30)
+        self.scores(jst(2026, 12, 14, 10), 60, 30)
+        by_hour = {h["hour"]: h for h in detail.peak_hours("test", NOW, db_path=self.path)["hours"]}
+        self.assertIsNone(by_hour[15]["mean"])
+        self.assertEqual(by_hour[15]["days"], 1)
+        self.assertEqual(by_hour[10]["mean"], 30)
+
+    def test_peak_hours_uses_all_records(self):
+        """直近2週間だけでなく、全部の記録を使う。"""
+        self.scores(jst(2026, 10, 1, 20), 60, 70)
+        self.scores(jst(2026, 10, 2, 20), 60, 70)
+        by_hour = {h["hour"]: h for h in detail.peak_hours("test", NOW, db_path=self.path)["hours"]}
+        self.assertEqual(by_hour[20]["mean"], 70)
 
     def test_peak_hours_learning(self):
         self.scores(jst(2026, 12, 15, 10), 30, 50)
         p = detail.peak_hours("test", NOW, db_path=self.path)
         self.assertEqual(p["status"], "learning")
-        self.assertIsNone(p["peak_hour"])
+        self.assertTrue(all(h["mean"] is None for h in p["hours"]))
 
     # --- 明日の予測 -----------------------------------------------------
     def test_forecast_weights_same_weekday(self):
@@ -259,7 +285,7 @@ class DetailTest(unittest.TestCase):
         conn.close()
 
     def test_constants(self):
-        self.assertEqual(len(config.DETAIL_PEAK_HOURS), 12)
+        self.assertEqual(config.DETAIL_PEAK_HOURS, list(range(24)))   # #64：0〜24時
         self.assertEqual(len(config.DETAIL_FORECAST_HOURS), 13)
 
 

@@ -10,9 +10,10 @@ DB は読み取り専用で開くので、記録中のデータを壊さない�
     いちばん大きい指標でタイプを決める（タイプの名前は画面の format.js）
   ・基準がない、または「疲れているとき」が DETAIL_TYPE_MIN_MINUTES 分より少ないうちは「判定中」（learning）
 
-疲れやすい時間（peak_hours）
-  ・直近 DETAIL_PEAK_DAYS 日のスコアを、時間帯（日本時間）ごとに平均する。9時〜20時の12本
-  ・棒の濃さ（level 0〜3）は、本人の時間帯の中で低い〜高いを4段階にしたもの
+疲れやすい時間（peak_hours。#64）
+  ・全部の記録で、その日ごとに1時間ずつ平均 → 日をまたいで平均する（日本時間 0〜24時）
+  ・使った日が DETAIL_PEAK_MIN_DAYS 日より少ない時間は「データなし」。ピークは決めない（濃い・薄いだけ）
+  ・level（0〜4）はメニューバーの子と同じ5段階の区切り（SCORE_LEVELS）。画面は mean をグラデーションでつなぐ
 
 明日の予測（forecast）
   ・過去 DETAIL_FORECAST_WEEKS 週ぶんの全部の日のスコアを時間帯ごとに平均する（明日と同じ曜日は重みを大きく。本人の過去データ）
@@ -155,49 +156,46 @@ def _scores_by_hour(user_id: str, since: int, until: int, db_path) -> pd.DataFra
                      weekday=local.dt.weekday, hour=local.dt.hour)
 
 
-def _levels(means: dict[int, float | None]) -> dict[int, int]:
-    """時間帯ごとの平均を、本人の中で低い〜高いの4段階（0〜3）にする。データなしは 0。"""
-    vals = [v for v in means.values() if v is not None]
-    if not vals:
-        return {h: 0 for h in means}
-    lo, hi = min(vals), max(vals)
-    out = {}
-    for h, v in means.items():
-        if v is None:
-            out[h] = 0
-        elif hi - lo < 1e-9:
-            out[h] = 1
-        else:
-            out[h] = int(round(3 * (v - lo) / (hi - lo)))
-    return out
+def _level(score: float | None) -> int:
+    """平均スコアを、メニューバーの子と同じ5段階の区切り（SCORE_LEVELS：20・40・60・80）で 0〜4 にする。データなしは 0。"""
+    if score is None:
+        return 0
+    return sum(score >= upper for _, upper in config.SCORE_LEVELS[:-1])
 
 
 def peak_hours(user_id: str, now_ms: int, db_path: Path | str | None = None) -> dict:
-    """直近の時間帯ごとの平均スコア。
+    """疲れやすい時間（#64）。全部の記録の、0〜24時の時間帯ごとの平均スコア。ピークは決めない（濃い・薄いだけ）。
 
-    {"status": "ready"|"learning", "peak_hour": 15, "minutes": 840, "minutes_needed": 60,
-     "hours": [{"hour": 9, "mean": 31.2, "minutes": 70, "level": 0}, ...]}
+    1. その日ごとに、1時間ずつスコアの平均を出す（その時間にスコアが DETAIL_HOUR_MIN_MINUTES 分以上ある日だけ）
+    2. 時間ごとに、日をまたいで平均する（長く使った日に引っぱられない）
+    3. その時間を使った日が DETAIL_PEAK_MIN_DAYS 日より少なければ「データなし」（mean = None）
+
+    {"status": "ready"|"learning", "minutes": 840, "minutes_needed": 60, "days": 6,
+     "hours": [{"hour": 0, "mean": None, "days": 0, "minutes": 0, "level": 0}, ...]}
     """
     hours = config.DETAIL_PEAK_HOURS
-    df = _scores_by_hour(user_id, now_ms - config.DETAIL_PEAK_DAYS * DAY_MS, now_ms + 1, db_path)
+    since = now_ms - config.DETAIL_PEAK_DAYS * DAY_MS if config.DETAIL_PEAK_DAYS else 0
+    df = _scores_by_hour(user_id, since, now_ms + 1, db_path)
     df = df[df["hour"].isin(hours)]
-    grouped = df.groupby("hour")["score"].agg(["mean", "count"]) if len(df) else pd.DataFrame()
-    means, counts = {}, {}
-    for h in hours:
-        n = int(grouped.loc[h, "count"]) if h in grouped.index else 0
-        counts[h] = n
-        means[h] = float(grouped.loc[h, "mean"]) if n >= config.DETAIL_HOUR_MIN_MINUTES else None
-    levels = _levels(means)
+    means, days, counts = {h: None for h in hours}, {h: 0 for h in hours}, {h: 0 for h in hours}
+    if len(df):
+        per_day = df.groupby(["date", "hour"])["score"].agg(["mean", "count"]).reset_index()
+        for h, n in df.groupby("hour")["score"].count().items():
+            counts[int(h)] = int(n)
+        used = per_day[per_day["count"] >= config.DETAIL_HOUR_MIN_MINUTES]
+        for h, g in used.groupby("hour"):
+            days[int(h)] = len(g)
+            if len(g) >= config.DETAIL_PEAK_MIN_DAYS:
+                means[int(h)] = float(g["mean"].mean())
     total = int(sum(counts.values()))
     ready = total >= config.DETAIL_PEAK_MIN_MINUTES and any(v is not None for v in means.values())
-    peak = max((h for h in hours if means[h] is not None), key=lambda h: means[h], default=None)
     return {
         "status": "ready" if ready else "learning",
-        "peak_hour": peak if ready else None,
         "minutes": total,
         "minutes_needed": config.DETAIL_PEAK_MIN_MINUTES,
-        "hours": [{"hour": h, "mean": _round(means[h]), "minutes": counts[h], "level": levels[h] if ready else 0}
-                  for h in hours],
+        "days": int(df["date"].nunique()) if len(df) else 0,
+        "hours": [{"hour": h, "mean": _round(means[h]) if ready else None, "days": days[h], "minutes": counts[h],
+                   "level": _level(means[h]) if ready else 0} for h in hours],
     }
 
 
