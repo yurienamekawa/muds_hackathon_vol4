@@ -3,6 +3,8 @@
 
 # 記録のデータ（個人のデータなのでGitHubに上げない）
 data/
+# ただし体験版のサイトの段階ごとの言葉（ダミー。scripts/make_site_levels.py で作る）は上げる
+!site/data/
 *.db
 *.db-wal
 *.db-shm
