@@ -28,7 +28,6 @@
   let nows = null;         // data/levels.json（段階ごとのパネルの中身）
   let index = 0;
   let frame = 0;
-  let playing = true;
   let stageTimer = null;
 
   document.documentElement.style.setProperty("--stage-ms", STAGE_MS + "ms");
@@ -94,17 +93,8 @@
 
   function restartTimer() {
     clearInterval(stageTimer);
-    if (playing) stageTimer = setInterval(() => show(index + 1), STAGE_MS);
+    stageTimer = setInterval(() => show(index + 1), STAGE_MS);
   }
-
-  const playButton = $("[data-play]");
-  playButton.addEventListener("click", () => {
-    playing = !playing;
-    playButton.textContent = playing ? "一時停止" : "自動で進める";
-    steps.classList.toggle("is-paused", !playing);
-    if (playing) show(index);
-    restartTimer();
-  });
 
   // みまもりんの2コマアニメーション（動きを減らす設定のときは止める）
   const flip = () => {
@@ -115,24 +105,14 @@
   if (!reduced) setTimeout(flip, FRAME_MS.calm);
 
   // パネルの吹き出しの三角を、メニューバーのみまもりんの真下に合わせる。
-  // 上の虫めがねは、メニューバーのみまもりんのすぐ真上に置く（「拡大しました」に見えるように）。
   // パネルはいつも開いたまま（押しても閉じない）
   const item = $("[data-menubar-item]");
   const popover = $("[data-popover]");
-  const lens = $("[data-lens]");
-  const name = $(".hero__name");
   const aim = () => {
     const icon = item.querySelector("img").getBoundingClientRect();
     const box = popover.getBoundingClientRect();
     const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
     popover.style.setProperty("--arrow-right", right + "px");
-    const hero = lens.offsetParent.getBoundingClientRect();
-    const w = lens.offsetWidth;
-    const min = name.getBoundingClientRect().right - hero.left + 16;
-    const left = Math.max(min, Math.min(hero.width - w - 40, icon.left + icon.width / 2 - hero.left - w / 2));
-    lens.style.setProperty("--lens-left", left + "px");
-    // 虫めがねの下のふちが、メニューバーのみまもりんの少し上に来るように
-    lens.style.setProperty("--lens-top", Math.max(0, icon.top - hero.top - lens.offsetHeight - 2) + "px");
   };
   const watch = new ResizeObserver(aim);
   watch.observe(document.body);
