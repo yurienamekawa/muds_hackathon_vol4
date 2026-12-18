@@ -35,4 +35,4 @@ python3 -m http.server -d _site 8000     # → http://localhost:8000/
 これで main に入るたびに、自動で作り直される。
 
 ## zip を載せる
-`site/js/demo.js` の `DOWNLOAD_URL` に zip の場所（Google ドライブの共有リンクなど）を入れる。空のあいだは「準備中です」と出る。
+`site/js/demo.js` の `DOWNLOAD_URL` に zip の場所（今は Google ドライブの共有リンク）を入れる。空のあいだは「準備中です」と出る。zip を作り直したら、ドライブの同じファイルを「版を管理」→「新しい版をアップロード」で置き換えると、リンクが変わらない。

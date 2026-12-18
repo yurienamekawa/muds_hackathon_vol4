@@ -5,8 +5,8 @@
 // 段階ごとのスコア・理由・提案・課題・予定は data/levels.json（.app の体験モードと同じ言葉。
 // scripts/make_site_levels.py で作る）から取って、段階が変わるたびにパネルへ渡す。
 {
-  // ダウンロードの zip の場所。決まったらここに入れる（空のあいだは「準備中」と出る）
-  const DOWNLOAD_URL = "";
+  // ダウンロードの zip の場所（Google ドライブ。「リンクを知っている全員」が見られる）。空のときは「準備中」と出る
+  const DOWNLOAD_URL = "https://drive.google.com/file/d/1i6BMTZnmq7SKdNSqy_hDeptB-Ysrqb71/view?usp=sharing";
 
   const STAGE_MS = 8000;   // 1段階を見せる時間（.app の体験モードと同じ8秒。menubar/app.py の TRIAL_SWITCH_S）
   // みまもりんの2コマを切り替える間隔（ミリ秒）。疲れるほどゆっくり（menubar/view.py の FRAME_INTERVALS と同じ）
@@ -127,6 +127,7 @@
     dl.href = DOWNLOAD_URL;
     dl.target = "_blank";
     dl.rel = "noopener";
+    $("[data-download-meta]").textContent = "M1 以降の Mac 向け・Google ドライブが開くので、右上の ↓ でダウンロード";
   } else {
     dl.classList.add("is-disabled");
     dl.setAttribute("aria-disabled", "true");
