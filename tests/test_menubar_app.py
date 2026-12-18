@@ -64,7 +64,7 @@ class TrialStatusTest(unittest.TestCase):
             kind = config.SUGGEST_BY_LEVEL[level]
             self.assertEqual(panel["suggestion"]["title"], config.SUGGEST_TEXT[kind]["title"])
             self.assertEqual(panel["suggestion"]["assignment"]["message"], config.ASSIGNMENT_TEXT[level]["urgent"])
-            self.assertEqual(panel["suggestion"]["next_event"]["minutes_left"], 40)
+            self.assertIsNone(panel["suggestion"]["next_event"])     # カレンダーの予定は体験モードでは出さない
             self.assertTrue(panel["reason"])
 
 

@@ -161,6 +161,8 @@ let mockRecording = true;
 async function trialMock(method, path, body) {
   const data = await mockBase(method, path, body);
   const base = path.split("?")[0];
+  // 「詳しく見る」の明日の予測に、カレンダーの予定（授業・ゼミ・バイト）は出さない（審査員はカレンダーをつなげないため）
+  if (base === "/detail") return { ...data, forecast: { ...data.forecast, events: [] } };
   if (!["/status", "/suggestion", "/history"].includes(base)) return data;
   let now;
   try {

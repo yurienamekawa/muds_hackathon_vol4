@@ -76,7 +76,7 @@ def trial_panel_now(status: dict, now: int | None = None) -> dict:
     """体験モードのパネル用（/demo/now）。メニューバーの子と同じ段階の、スコア・理由・提案を返す。
 
     提案は本物と同じ関数（core.analysis.suggest）で作るので、段階ごとの言葉も本物と同じになる。
-    課題と予定は仮のもの（〆切まで5時間のレポート、40分後のゼミ）。"""
+    課題は仮のもの（〆切まで5時間のレポート）。予定（カレンダー）は出さない。"""
     from core.analysis import suggest
 
     now = now if now is not None else now_ms()
@@ -84,12 +84,13 @@ def trial_panel_now(status: dict, now: int | None = None) -> dict:
     kind = config.SUGGEST_BY_LEVEL[level]
     assignments = [{"id": "trial-1", "title": "レポート第3回（回帰分析）", "course": "統計学Ⅱ",
                     "due_ms": now + 5 * 3_600_000, "link": "https://classroom.google.com/", "submitted": False}]
-    events = [{"id": "trial-e1", "title": "ゼミ", "start_ms": now + 40 * 60_000, "end_ms": now + 130 * 60_000}]
     card = {
         "id": 1, "level": level, "shown_ms": now, "tried": False,
         **{k: v for k, v in suggest._card(kind).items()},
         "assignment": suggest.pick_assignment(level, assignments, now),
-        "next_event": suggest.pick_next_event(level, events, now),
+        # 予定（カレンダー）は出さない。審査員・友達はカレンダーをつなげない（テストユーザーに入っていない）ので、
+        # 体験モードで見せると「自分ではできないこと」になってしまう。つなげられる課題（クラスルーム）だけ見せる
+        "next_event": None,
     }
     return {"level": level, "score": status["score"], "reason": TRIAL_REASONS.get(level), "suggestion": card}
 
