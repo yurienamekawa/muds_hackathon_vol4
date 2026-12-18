@@ -80,22 +80,33 @@ class GetWeightsTest(unittest.TestCase):
         self.first_feat = feats[0]
         save_features(pd.DataFrame(feats, columns=FEATURE_COLUMNS), db_path=self.path)
 
-    def test_few_reports_use_config(self):
-        """自己申告が少ないうちは、手で決めた重み。"""
-        self._add(10)
+    def test_few_reports_use_team(self):
+        """自己申告が少ないうちは、チームの重み（config.SCORE_WEIGHTS）。"""
+        self._add(config.WEIGHTS_MIN_SAMPLES - 1)
         info = weights.get_weights("test", db_path=self.path)
-        self.assertEqual(info["source"], "config")
+        self.assertEqual(info["source"], "team")
         self.assertEqual(info["weights"], config.SCORE_WEIGHTS)
-        self.assertEqual(info["n_samples"], 10)
+        self.assertEqual(info["personal_share"], 0.0)
 
-    def test_enough_reports_use_regression(self):
-        """たまったら回帰の重み。打ち間違いの重みが一番大きくなる。"""
-        self._add(config.WEIGHTS_MIN_SAMPLES)
+    def test_share_grows_with_reports(self):
+        """自分の重みの割合は、たまるほど大きくなる（30件で半分）。"""
+        self.assertEqual(weights.personal_share(config.WEIGHTS_MIN_SAMPLES - 1), 0.0)
+        self.assertAlmostEqual(weights.personal_share(config.WEIGHTS_BLEND_N), 0.5)
+        self.assertLess(weights.personal_share(30), weights.personal_share(90))
+        self.assertAlmostEqual(weights.personal_share(90), 0.75)
+
+    def test_enough_reports_mix_in_personal(self):
+        """たまったら、チームの重みと自分の回帰の重みを混ぜる。打ち間違いが効く人は、打ち間違いの重みが上がる。"""
+        n = 60
+        self._add(n)
         info = weights.get_weights("test", db_path=self.path)
-        self.assertEqual(info["source"], "regression")
-        self.assertEqual(info["n_samples"], config.WEIGHTS_MIN_SAMPLES)
+        share = n / (n + config.WEIGHTS_BLEND_N)
+        self.assertEqual(info["source"], "personal")
+        self.assertAlmostEqual(info["personal_share"], share)
         self.assertAlmostEqual(sum(info["weights"].values()), 1.0)
-        self.assertEqual(max(info["weights"], key=info["weights"].get), "delete_rate")
+        for m, w in info["weights"].items():
+            self.assertAlmostEqual(w, share * info["personal"][m] + (1 - share) * config.SCORE_WEIGHTS[m])
+        self.assertGreater(info["weights"]["delete_rate"], config.SCORE_WEIGHTS["delete_rate"])
 
         # スコアの計算にもその重みが使われる
         df = score.compute_scores("test", T0, T0, db_path=self.path)
@@ -103,16 +114,19 @@ class GetWeightsTest(unittest.TestCase):
         self.assertAlmostEqual(df["deviation"].iloc[0], score.deviation(z, info["weights"]))
         self.assertNotAlmostEqual(df["deviation"].iloc[0], score.deviation(z))
 
+    def test_team_weights_sum_to_one(self):
+        self.assertAlmostEqual(sum(config.SCORE_WEIGHTS.values()), 1.0)
+
     def test_pending_minutes_are_not_samples(self):
         """判定保留の分の自己申告は数えない。"""
         self._add(5, pending=1)
         self.assertEqual(weights.get_weights("test", db_path=self.path)["n_samples"], 0)
 
     def test_switch_off(self):
-        """WEIGHTS_FROM_REGRESSION = False なら、たまっていても手で決めた重み。"""
+        """WEIGHTS_FROM_REGRESSION = False なら、たまっていてもチームの重み。"""
         self._add(config.WEIGHTS_MIN_SAMPLES)
         with mock.patch.object(config, "WEIGHTS_FROM_REGRESSION", False):
-            self.assertEqual(weights.get_weights("test", db_path=self.path)["source"], "config")
+            self.assertEqual(weights.get_weights("test", db_path=self.path)["source"], "team")
 
 
 if __name__ == "__main__":

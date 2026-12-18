@@ -150,19 +150,24 @@ BASELINE_MIN_MINUTES = 120    # 判定保留でない分がこれより少なけ
 BASELINE_WINDOW_DAYS = 7      # 基準を作るときに見る日数（直近7日）
 BASELINE_UPDATE_MIN = 60      # 記録中に基準を作り直す間隔（分）。API の1分ごとの計算の中で呼ぶ
 
-# 疲労スコアの計算（Issue #10）。重み・区切り・なめらかさは仮の値。3人のデータを見て調整してよい
+# 疲労スコアの計算（Issue #10）
+# 最初の重み（チームの重み）：12/19、チームで自己申告が10件以上たまった3人（58件）の記録から、回帰で決めた
+#   （scripts/analyze_team.sql → scripts/team_weights.py。手で決めた 0.30・0.20… はやめた。docs/score.md「重みの決め方」）
+#   打つ間隔（ゆっくりになる）は、3人では自己申告と一緒に動かなかったので 0
 SCORE_WEIGHTS = {             # 指標ごとの重み（足して1）。どれも「大きいほど疲れ」の向き
-    "delete_rate": 0.30,           # 打ち間違い（デリート率）
-    "iki_iqr_ms": 0.20,            # リズムの乱れ（キー間隔のばらつき）
-    "iki_median_ms": 0.15,         # 打つ速さ（キー間隔。長いほどゆっくり）
+    "delete_rate": 0.18,           # 打ち間違い（デリート率）
+    "iki_iqr_ms": 0.12,            # リズムの乱れ（キー間隔のばらつき）
+    "iki_median_ms": 0.00,         # 打つ速さ（キー間隔。長いほどゆっくり）
     "hold_median_ms": 0.15,        # キーを押している時間
-    "long_pause_count": 0.10,      # 手が止まる回数（5秒以上の間）
-    "app_switch_count": 0.10,      # アプリの切り替え
+    "long_pause_count": 0.25,      # 手が止まる回数（5秒以上の間）
+    "app_switch_count": 0.30,      # アプリの切り替え
 }
-# 重みを自己申告から回帰で決める（core/analysis/weights.py、docs/score.md の「重みの決め方」）
-#   自己申告が WEIGHTS_MIN_SAMPLES 件たまるまでは、上の SCORE_WEIGHTS（手で決めた重み）を使う
-WEIGHTS_FROM_REGRESSION = True   # False にすると、いつも SCORE_WEIGHTS を使う
-WEIGHTS_MIN_SAMPLES = 60      # 回帰の重みに切り替える自己申告の数（指標6つ × 10件）。判定保留の分の申告は数えない
+# パーソナライズ（core/analysis/weights.py）：自分の自己申告がたまるほど、自分の回帰の重みに近づける
+#   重み = 自分の割合 × 自分の回帰の重み ＋（1 − 自分の割合）× チームの重み
+#   自分の割合 = n ÷（n ＋ WEIGHTS_BLEND_N）。n = 使えた自己申告の数（30件で半分、90件で4分の3）
+WEIGHTS_FROM_REGRESSION = True   # False にすると、いつもチームの重み（SCORE_WEIGHTS）を使う
+WEIGHTS_MIN_SAMPLES = 10      # 自分の回帰を混ぜ始める自己申告の数。判定保留の分の申告は数えない
+WEIGHTS_BLEND_N = 30          # この件数で、自分の重みとチームの重みが半分ずつになる
 WEIGHTS_MATCH_MIN = 5         # 自己申告を聞いた時刻から、この分数前までの features_1min を使う
 WEIGHTS_RIDGE = 1.0           # 係数を小さく引き戻す強さ。大きいほど、少ないデータで重みが振れにくい
 SCORE_DIRECTION = {m: 1 for m in SCORE_WEIGHTS}   # +1 = 大きいほど疲れ。逆の向きにしたい指標は -1 にする
