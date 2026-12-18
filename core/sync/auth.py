@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,10 @@ log = logging.getLogger(__name__)
 
 class AuthError(RuntimeError):
     pass
+
+
+# 送信（Syncer）と Slack（core.notify.slack）が同時にログインし直すと、同じ鍵を2回使ってしまうので、1つずつにする
+_sign_in_lock = threading.RLock()
 
 
 def saved_user_id(path: Path | None = None) -> str | None:
@@ -66,6 +71,11 @@ def create_client():
 
 def sign_in(client, path: Path | None = None) -> str:
     """ログインして、自分の ID を返す。ログイン情報は毎回保存し直す（鍵は使うたびに新しくなるため）。"""
+    with _sign_in_lock:
+        return _sign_in(client, path)
+
+
+def _sign_in(client, path: Path | None = None) -> str:
     path = path or config.SUPABASE_SESSION_PATH
 
     if config.SUPABASE_EMAIL and config.SUPABASE_PASSWORD:

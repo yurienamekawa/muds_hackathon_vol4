@@ -107,6 +107,49 @@ def call(method: str, path: str, body: dict | None = None, timeout: float = 3.0)
         return None
 
 
+def call_slack(method: str, path: str, body: dict | None = None) -> tuple[bool, object]:
+    """Slack の API を呼ぶ。(成功したか, 返ってきた中身 か エラーの文)。"""
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(API + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            return True, json.loads(res.read() or b"null") or {}
+    except urllib.error.HTTPError as e:
+        try:
+            return False, json.loads(e.read())["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            return False, f"エラーになりました（{e.code}）"
+    except (urllib.error.URLError, OSError, ValueError):
+        return False, "記録の本体が動いていません。起動してからもう一度試してください"
+
+
+def ask_dialog(title: str, message: str, buttons: list[str], default_answer: str | None = None) -> tuple[str, str] | None:
+    """Mac の標準のダイアログを出す（文字を打てて、⌘V で貼り付けられる）。(押したボタン, 入れた文字)。閉じたら None。"""
+    import subprocess
+
+    def q(t: str) -> str:
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    answer = f" default answer {q(default_answer)}" if default_answer is not None else ""
+    script = (
+        "tell me to activate\n"
+        f"set r to display dialog {q(message)}{answer} with title {q(title)} "
+        f"buttons {{{', '.join(q(b) for b in buttons)}}} default button {q(buttons[-1])}\n"
+        "set t to \"\"\n"
+        "try\n set t to text returned of r\nend try\n"
+        "return (button returned of r) & linefeed & t"
+    )
+    try:
+        out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except Exception:
+        log.exception("ダイアログを出せませんでした")
+        return None
+    if out.returncode != 0:
+        return None                       # 閉じた（Esc など）
+    button, _, text = out.stdout.rstrip("\n").partition("\n")
+    return button, text
+
+
 OFFLINE_HTML = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
 <h3>本体が動いていません</h3><p>ターミナルで <code>python -m core.main</code> を起動してください。</p></body></html>"""
 OFFLINE_HTML_APP = """<html><body style="font-family:-apple-system;padding:24px;color:#444">
@@ -270,6 +313,9 @@ class MenubarApp(rumps.App):
         self.pause_item = rumps.MenuItem("一時停止", callback=self.toggle_pause)
         self.quit_item = rumps.MenuItem("終了（記録も止める）" if app_mode and not trial else "終了", callback=self.quit)
         self._quit_key = self.quit_item.title          # rumps のメニューは最初の名前で探す
+        # スマホ（Slack）から自己申告に答える（docs/slack.md）。メンバーIDを入れて、Slack に届いた「つなぐ」を押す
+        #   体験モードでは記録もログインもしないので、ほかの記録のメニューと一緒に、記録を始めてから出す
+        self.slack_item = rumps.MenuItem("スマホ（Slack）につなぐ…", callback=self.slack_link)
         self.google_item = None
         self._google_busy = False
         self.calendar_item = None
@@ -301,14 +347,14 @@ class MenubarApp(rumps.App):
         self.refresh(None)
 
     def _extra_items(self) -> list:
-        """記録しているときだけ出すメニュー（ログイン時に起動・Google のログイン）。"""
+        """記録しているときだけ出すメニュー（スマホ（Slack）につなぐ・ログイン時に起動・Google のログイン）。"""
         login_item = self._login_item
         app_mode = self.app_mode
-        extra = []
+        extra = [self.slack_item]
         if login_item is not None:
             self.login_menu_item = rumps.MenuItem("ログイン時に起動", callback=self.toggle_login_item)
             self.login_menu_item.state = int(bool(login_item[0]()))
-            extra = [self.login_menu_item]
+            extra.append(self.login_menu_item)
         # Google のログイン（クラスルーム #36）。.app ではターミナルから login できないので、メニューから行う
         if app_mode and classroom.can_login():
             self.google_item = rumps.MenuItem(self._google_title(), callback=self.google_login)
@@ -419,7 +465,7 @@ class MenubarApp(rumps.App):
         self.pause_item.title = "再開" if view["state"] == "paused" else "一時停止"
         # 本体が動いていないときは押せないようにする
         for item, cb in ((self.open_item, self.open_panel), (self.report_item, self.self_report),
-                         (self.pause_item, self.toggle_pause)):
+                         (self.pause_item, self.toggle_pause), (self.slack_item, self.slack_link)):
             item.set_callback(None if offline else cb)
         if self.trial:
             self.pause_item.set_callback(None)      # 体験モードは記録していないので、一時停止はない
@@ -506,6 +552,39 @@ class MenubarApp(rumps.App):
         self.timer.start()
         self.refresh(None)
         notify("記録を始めました", "1〜2日使うと、あなたの普段と比べたスコアが出ます")
+
+    def slack_link(self, _sender) -> None:
+        """スマホ（Slack）につなぐ。メンバーIDを聞いて登録し、本人の Slack に「つなぐ」を送る。
+        メニューバーのアプリの入力欄は、文字を打てない・貼り付けられないことがあるので、Mac の標準のダイアログ（osascript）で聞く。"""
+        threading.Thread(target=self._slack_link_flow, daemon=True).start()   # 待っている間もメニューバーを止めない
+
+    def _slack_link_flow(self) -> None:
+        title = "スマホ（Slack）につなぐ"
+        ok, status = call_slack("GET", "/slack/status")
+        if not ok:
+            ask_dialog(title, str(status), buttons=["閉じる"])
+            return
+        if status.get("linked"):
+            pressed = ask_dialog(title, f"つないであります（{status.get('slack_user_id')}）。\n自己申告は Slack の DM にも届きます。",
+                                 buttons=["つなぐのをやめる", "閉じる"])
+            if pressed and pressed[0] == "つなぐのをやめる":
+                ok, res = call_slack("POST", "/slack/unlink", {})
+                ask_dialog(title, "つなぐのをやめました。これからは PC だけで聞きます" if ok else str(res), buttons=["閉じる"])
+            return
+        pressed = ask_dialog(
+            title,
+            "自分の Slack のメンバーIDを貼ってください（U から始まる英数字）。\n"
+            "Slack で自分のアイコン → プロフィール → ︙ → メンバーIDをコピー で出ます。",
+            buttons=["やめる", "つなぐ"], default_answer=status.get("slack_user_id") or "",
+        )
+        if not pressed or pressed[0] != "つなぐ":
+            return
+        ok, out = call_slack("POST", "/slack/link", {"slack_user_id": pressed[1].strip()})
+        if ok:
+            ask_dialog(title, "Slack に「疲れログを、この Slack につなぎますか？」が届きます。\n"
+                              "スマホで「つなぐ」を押すと、つながります。", buttons=["閉じる"])
+        else:
+            ask_dialog("スマホ（Slack）につなげませんでした", str(out), buttons=["閉じる"])
 
     def toggle_pause(self, _sender) -> None:
         call("POST", "/recording/resume" if not self.recording else "/recording/pause")

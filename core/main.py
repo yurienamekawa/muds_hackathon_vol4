@@ -6,7 +6,7 @@
     python -m core.main resume     再開する
     python -m core.main status     テーブルごとの行数と、最後に記録した時刻、まだ Supabase に送っていない行数を見る
     python -m core.main sync       まだ送っていない分を、今すぐ Supabase に送る
-    python -m core.main ask        自己申告を今すぐ1回聞く（試すとき）
+    python -m core.main ask        自己申告を今すぐ1回聞く（試すとき。Slack の設定があればスマホにも届く）
 """
 
 from __future__ import annotations
@@ -73,7 +73,11 @@ def run() -> None:
     sleep = SleepWatcher(recorder)
     syncer = Syncer(db)
     api = ApiServer(db)
-    prompter = SelfReportPrompter(db, is_active=lambda: recorder.active)
+    from core.logger.self_report import ask_anywhere
+    from core.notify import slack as slack_notify
+
+    slack = slack_notify.from_config()        # Slack につないであれば、スマホにも聞く（docs/slack.md）
+    prompter = SelfReportPrompter(db, is_active=lambda: recorder.active, ask=lambda: ask_anywhere(slack))
 
     try:
         tap.start()
@@ -93,6 +97,8 @@ def run() -> None:
     finally:
         api.stop()
         prompter.stop()
+        if slack is not None:
+            slack.stop()
         syncer.stop()
         sleep.stop()
         apps.stop()
@@ -147,11 +153,15 @@ def sync() -> None:
 def ask() -> None:
     if sys.platform != "darwin":
         sys.exit("自己申告のウィンドウは Mac でだけ出せます")
-    from core.logger.self_report import ask_and_save
+    from core.logger.self_report import ask_and_save, ask_anywhere
+    from core.notify import slack as slack_notify
 
     db = _open_db()
-    saved = ask_and_save(db)
+    slack = slack_notify.from_config()
+    saved = ask_and_save(db, ask=lambda: ask_anywhere(slack))
     db.close()
+    if slack is not None:
+        slack.stop()
     print(f"保存しました: {saved}")
 
 
