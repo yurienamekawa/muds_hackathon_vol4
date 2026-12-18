@@ -19,9 +19,8 @@
     <!-- メニューバーのみまもりん（実寸）を、虫めがねで大きくして見せる -->
     <div class="lens" data-lens aria-hidden="true">
       <img class="lens__img" data-mimamorin data-bounce alt="">
-      <span class="lens__tag">×5</span>
+      <span class="lens__tag">×4</span>
     </div>
-    <p class="hero__notice">体験版です。ダミーデータで動いていて、何も記録していません。</p>
   </header>
 
   <main class="page">
@@ -31,10 +30,10 @@
         <span class="menubar__apple" aria-hidden="true"></span>
         <span class="menubar__app">あさいーじっぱー</span>
         <span class="menubar__spacer"></span>
-        <button class="menubar__item" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-popover" title="パネルを開く・閉じる">
+        <span class="menubar__item" data-menubar-item>
           <img class="menubar__icon" data-mimamorin alt="みまもりん">
           <span data-score>10</span>
-        </button>
+        </span>
         <span class="menubar__clock" data-clock></span>
       </div>
       <div class="mac__desk">
@@ -87,7 +86,6 @@
   <p class="foot">みまもりん ／ fatigue-log ・ 第3回学内ハッカソン</p>
 
   <!-- 虫めがねと、メニューバーのみまもりんをつなぐ線（位置は demo.js で合わせる） -->
-  <svg class="zoom" data-zoom aria-hidden="true"><polygon data-zoom-cone /></svg>
 
   <script src="js/demo.js"></script>
 </body>

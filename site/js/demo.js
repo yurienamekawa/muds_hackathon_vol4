@@ -114,44 +114,25 @@
   };
   if (!reduced) setTimeout(flip, FRAME_MS.calm);
 
-  // メニューバーのみまもりんで、パネルを開く・閉じる
-  const toggle = $("[data-toggle-panel]");
-  const popover = $("[data-popover]");
-  toggle.addEventListener("click", () => {
-    const open = popover.hidden;
-    popover.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-  });
-
   // パネルの吹き出しの三角を、メニューバーのみまもりんの真下に合わせる。
-  // 上の虫めがねも、メニューバーのみまもりんの真上に置いて、線でつなぐ（「拡大しました」に見えるように）
+  // 上の虫めがねは、メニューバーのみまもりんのすぐ真上に置く（「拡大しました」に見えるように）。
+  // パネルはいつも開いたまま（押しても閉じない）
+  const item = $("[data-menubar-item]");
+  const popover = $("[data-popover]");
   const lens = $("[data-lens]");
-  const zoom = $("[data-zoom]");
-  const cone = $("[data-zoom-cone]");
   const name = $(".hero__name");
   const aim = () => {
-    const icon = toggle.getBoundingClientRect();
+    const icon = item.querySelector("img").getBoundingClientRect();
     const box = popover.getBoundingClientRect();
-    if (!popover.hidden) {
-      const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
-      popover.style.setProperty("--arrow-right", right + "px");
-    }
+    const right = Math.max(12, Math.min(box.width - 30, box.right - (icon.left + icon.width / 2) - 9));
+    popover.style.setProperty("--arrow-right", right + "px");
     const hero = lens.offsetParent.getBoundingClientRect();
     const w = lens.offsetWidth;
     const min = name.getBoundingClientRect().right - hero.left + 16;
     const left = Math.max(min, Math.min(hero.width - w - 40, icon.left + icon.width / 2 - hero.left - w / 2));
     lens.style.setProperty("--lens-left", left + "px");
-    // 線：メニューバーのみまもりんの上の両はしから、虫めがねの下の両はしへ
-    const L = lens.getBoundingClientRect();
-    const x = scrollX, y = scrollY;
-    const cx = L.left + L.width / 2 + x, cy = L.top + L.height / 2 + y, r = L.width / 2;
-    const pts = [
-      [icon.left + 6 + x, icon.top + 4 + y], [icon.left + 26 + x, icon.top + 4 + y],
-      [cx + r * 0.75, cy + r * 0.66], [cx - r * 0.75, cy + r * 0.66],
-    ];
-    zoom.setAttribute("width", document.documentElement.scrollWidth);
-    zoom.setAttribute("height", document.documentElement.scrollHeight);
-    cone.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+    // 虫めがねの下のふちが、メニューバーのみまもりんの少し上に来るように
+    lens.style.setProperty("--lens-top", Math.max(0, icon.top - hero.top - lens.offsetHeight - 2) + "px");
   };
   const watch = new ResizeObserver(aim);
   watch.observe(document.body);

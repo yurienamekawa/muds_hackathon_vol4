@@ -35,17 +35,15 @@ a { color: inherit; }
 .hero { position: relative; display: flex; align-items: center; gap: 18px; min-height: 140px; max-width: 1440px; margin: 0 auto; padding: 14px 24px 6px; }
 .hero__name { margin: 0; font-size: clamp(40px, 6vw, 72px); font-weight: 800; line-height: 1.05; letter-spacing: .02em; }
 /* 虫めがね：メニューバーのみまもりん（実寸）を大きくして見せる */
-.lens { position: absolute; top: 8px; left: var(--lens-left, 50%); z-index: 2; width: 118px; height: 118px; border-radius: 50%;
+.lens { position: absolute; top: var(--lens-top, 8px); left: var(--lens-left, 50%); z-index: 2; width: 124px; height: 124px; border-radius: 50%;
   display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f3f8f1 55%, #e2eddc 100%);
   border: 6px solid var(--text); box-shadow: inset 0 0 0 3px rgba(255,255,255,.8), 0 6px 0 rgba(31,74,58,.25); }
-.lens::after { content: ""; position: absolute; right: -30px; bottom: -14px; width: 40px; height: 12px; border-radius: 8px; background: var(--text);
-  transform: rotate(38deg); transform-origin: left center; }
-.lens__img { width: 84px; height: 84px; animation: float 2.4s ease-in-out infinite; }
+/* 持ち手は右上へ（下はメニューバーなので、文字にかぶらないように） */
+.lens::after { content: ""; position: absolute; right: -30px; top: 6px; width: 40px; height: 12px; border-radius: 8px; background: var(--text);
+  transform: rotate(-38deg); transform-origin: left center; }
+.lens__img { width: 96px; height: 96px; animation: float 2.4s ease-in-out infinite; }
 .lens__img.is-pop { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
 .lens__tag { position: absolute; left: -10px; top: -4px; padding: 0 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 800; }
-.zoom { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
-.zoom polygon { fill: color-mix(in srgb, var(--sage) 35%, transparent); stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.hero__notice { margin: 0 0 0 auto; padding: 4px 14px; border-radius: 999px; background: var(--mustard-soft); color: #7a5a00; font-size: 13px; font-weight: 700; }
 
 .pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 20px; border-radius: 999px;
   border: 2px solid var(--line); background: var(--card); font-weight: 700; text-decoration: none; cursor: pointer; }
@@ -92,9 +90,9 @@ a { color: inherit; }
 .menubar__app { font-weight: 800; }
 .menubar__spacer { flex: 1; }
 .menubar__item { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px;
-  background: transparent; font-variant-numeric: tabular-nums; cursor: pointer; }
-.menubar__item[aria-expanded="true"], .menubar__item:hover { background: rgba(0,0,0,.12); }
-.menubar__icon { width: 20px; height: 20px; }
+  background: rgba(0,0,0,.12); font-variant-numeric: tabular-nums; }
+/* .app のメニューバーと同じ大きさ（menubar/app.py の ICON_SIZE = 24pt） */
+.menubar__icon { width: 24px; height: 24px; }
 .menubar__clock { white-space: nowrap; }
 .mac__desk { display: flex; align-items: flex-start; gap: 20px; padding: 0 16px 18px 20px; }
 /* デスクトップの上のウィンドウ（説明と段階のボタン） */
@@ -144,8 +142,7 @@ a { color: inherit; }
   .hero { padding: 12px 14px 4px; }
   .hero { min-height: 130px; }
   .lens::after { display: none; }
-  .hero__notice { display: none; }
-  .page { padding: 4px 10px 8px; gap: 24px; }
+    .page { padding: 4px 10px 8px; gap: 24px; }
   .mac__desk { flex-direction: column; align-items: center; padding: 0 10px 16px; }
   .win { width: 100%; margin-top: 14px; }
   .popover { order: -1; width: 100%; max-width: 360px; margin-top: 14px; }
