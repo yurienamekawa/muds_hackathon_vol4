@@ -149,6 +149,7 @@ class Service:
             # 判定保留のときに代わりに出している段階：last（前回の段階）／start（起動した直後）／None
             "held": held,
             "baseline_ready": baseline_ready,
+            "baseline_team": bool(s.get("baseline_team")),   # 自分の基準ができるまで、チームの基準で比べている
             "updated_ms": _clean(s.get("minute_ms") or s.get("updated_ms")),
             "recording": self.recording(),
             # 基準がまだないときだけ：いつごろスコアが出るか（ある間は None）
@@ -372,7 +373,7 @@ def run_pipeline(db: Database, now: int | None = None) -> dict:
     update_base = _optional("baseline", "update_baseline")
     get_base = _optional("baseline", "get_baseline")
     last = _last_baseline_ms.get(db.user_id)
-    no_baseline_yet = get_base is not None and get_base(db.user_id, db_path=db.path) is None
+    no_baseline_yet = get_base is not None and get_base(db.user_id, db_path=db.path, team=False) is None   # チームの基準で動いていても、自分の基準ができるまでは毎分試す
     if update_base and (last is None or no_baseline_yet or now - last >= config.BASELINE_UPDATE_MIN * MIN_MS):
         _last_baseline_ms[db.user_id] = now      # 失敗しても、次に試すのは1時間後（基準がまだないときは1分後）
         try:
