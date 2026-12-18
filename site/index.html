@@ -4,27 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>みまもりん（仮）体験版</title>
-  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。メニューバー風の画面でキャラクターが数秒ごとに元気から限界まで5段階で変わり、横のパネルも仮のデータで動く。段階を押して移ったり一時停止したりできる。一番下に Mac 版のダウンロードと入れ方が小さくある。">
+  <meta name="claude:search" content="疲れ具合を見守る Mac のメニューバーアプリの体験版。メニューバー風の画面でキャラクターが数秒ごとに元気から限界まで5段階で変わり、横のパネルも仮のデータで動く。段階を押して移ったり一時停止したりできる。上のタブで「Mac に入れる」ページに切り替えると、.app のダウンロード、体験モードでの試し方、本気で使うときの手順がある。">
   <meta name="description" content="打ち方の変化から疲れに気づく、Mac のメニューバーアプリ「みまもりん（仮）」の体験版。ブラウザだけで、仮のデータで触れます。">
   <link rel="icon" href="img/calm.svg">
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-  <!-- 体験版であることを、いつも見える場所に出しておく -->
-  <p class="notice">これは<strong>体験版</strong>です。ダミーデータで動いていて、<strong>何も記録していません</strong>。</p>
-
   <header class="head">
     <img class="head__icon" data-mimamorin alt="">
     <div>
       <p class="head__catch">休むのだいじ！！</p>
-      <h1 class="head__title">みまもりん<span class="head__tentative">（仮）</span>体験版</h1>
+      <h1 class="head__title">みまもりん<span class="head__tentative">（仮）</span></h1>
       <p class="head__lead">打ち方の変化で疲れに気づいて、今の自分に合う作業を1つ選んでくれる、Mac のメニューバーの相棒です。</p>
       <p class="head__privacy">本物のアプリも、打った文字・画面・サイトの URL は取りません。記録はあなたの Mac の中にだけ残ります。</p>
-      <p class="head__jump"><a href="#mac">Mac のメニューバーで試す ↓</a></p>
     </div>
   </header>
 
-  <main class="demo">
+  <!-- ページの切り替え：#try（ブラウザで体験）／#mac（Mac に入れる） -->
+  <nav class="tabs" aria-label="ページ">
+    <a class="tabs__tab" href="#try" data-tab="try">ブラウザで体験する</a>
+    <a class="tabs__tab" href="#mac" data-tab="mac">Mac に入れる</a>
+  </nav>
+
+  <main class="demo" data-view="try">
+    <!-- 体験版であることを、いつも見える場所に出しておく -->
+    <p class="notice">これは<strong>体験版</strong>です。ダミーデータで動いていて、<strong>何も記録していません</strong>。</p>
     <div class="desktop">
       <!-- Mac のメニューバー（にせもの）。みまもりんを押すと、パネルを開いたり閉じたりできる -->
       <div class="menubar">
@@ -65,26 +69,48 @@
       </div>
     </div>
     <p class="demo__note">数字・グラフ・課題はすべてダミーです。本物のアプリは、あなたの「普段」を1〜2日かけて覚えてからスコアを出します。</p>
+    <p class="demo__next">気に入ったら → <a href="#mac">Mac に入れる</a></p>
   </main>
 
-  <!-- 本物の Mac のメニューバーで試したい人へ（.app の体験モード） -->
-  <section id="mac" class="mac">
-    <h2 class="mac__title">Mac のメニューバーで試す</h2>
-    <p class="mac__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、本物のメニューバーにみまもりんが出ます。体験モードでは何も記録しません。</p>
-    <p class="mac__download">
-      <a class="mac__button" data-download>.app をダウンロード（zip）</a>
-      <span class="mac__meta" data-download-meta>M1 以降の Mac 向け</span>
-    </p>
-    <ol class="mac__steps">
-      <li><strong>入れる</strong><span>ダウンロードした zip をダブルクリックで開き、出てきた <code>fatigue-log</code> を「アプリケーション」フォルダに入れて開く</span></li>
-      <li><strong>「このまま開く」</strong><span>「開けません」と出たら「完了」→ <b>システム設定 → プライバシーとセキュリティ</b> の下のほうの「このまま開く」を押す</span></li>
-      <li><strong>「体験モードで見る」</strong><span>最初の画面で押すと、すぐメニューバーにみまもりんが出て、8秒ごとに変わります。左クリックでパネル</span></li>
-    </ol>
-    <details class="mac__real">
-      <summary>本気で使う人へ</summary>
-      <p>最初の画面で「同意して始める」→「入力監視」の案内で「設定を開く」→ 一覧の <b>fatigue-log をオン</b>。あとは放っておくだけです（最初の1〜2日は、あなたの「普段」を覚えています）。体験モードからは、右クリック →「記録を始める…」で切り替えられます。</p>
-    </details>
-  </section>
+  <!-- Mac に入れる人のページ -->
+  <main id="mac" class="mac" data-view="mac" hidden>
+    <section class="mac__block">
+      <h2 class="mac__title">まずは体験モードで試す</h2>
+      <p class="mac__lead">.app を入れて「体験モードで見る」を押すと、許可もログインもなしで、本物のメニューバーにみまもりんが出ます。体験モードでは何も記録しません。</p>
+      <p class="mac__download">
+        <a class="mac__button" data-download>.app をダウンロード（zip）</a>
+        <span class="mac__meta" data-download-meta>M1 以降の Mac 向け</span>
+      </p>
+      <ol class="mac__steps">
+        <li><strong>入れる</strong><span>ダウンロードした zip をダブルクリックで開き、出てきた <code>fatigue-log</code> を「アプリケーション」フォルダに入れて開く</span></li>
+        <li><strong>「このまま開く」</strong><span>「開けません」と出たら「完了」→ <b>システム設定 → プライバシーとセキュリティ</b> の下のほうの「このまま開く」を押す</span></li>
+        <li><strong>「体験モードで見る」</strong><span>最初の画面で押すと、すぐメニューバーにみまもりんが出て、8秒ごとに変わります。左クリックでパネル</span></li>
+      </ol>
+    </section>
+
+    <section class="mac__block">
+      <h2 class="mac__title">本気で使う</h2>
+      <ol class="mac__steps">
+        <li><strong>「同意して始める」</strong><span>最初の画面で、何を記録するかを読んで押す。研究のために記録を送るかも選べます（送らなくても全部使えます）</span></li>
+        <li><strong>「入力監視」をオン</strong><span>案内で「設定を開く」→ 一覧の <b>fatigue-log をオン</b>。メニューバーにみまもりんが出たら、あとは放っておくだけ</span></li>
+        <li><strong>普段を覚える</strong><span>最初の1〜2日は「普段のあなたを覚えています」と出ます。そのあと、普段とのちがいからスコアが出ます</span></li>
+      </ol>
+      <ul class="mac__notes">
+        <li>体験モードからは、右クリック →「記録を始める…」で、閉じずに切り替えられます</li>
+        <li>クラスルームの課題も出したいときは、右クリック →「クラスルーム」→「クラスルームにログイン…」</li>
+        <li>やめるときは、右クリック →「終了」して、アプリをゴミ箱に入れるだけ</li>
+      </ul>
+    </section>
+
+    <section class="mac__block mac__privacy">
+      <h2 class="mac__title">記録するもの・しないもの</h2>
+      <div class="mac__cols">
+        <div><h3>記録するもの</h3><p>キーの種類（文字／削除／Enter など）と押した時刻、マウスの動き、いちばん前のアプリの名前</p></div>
+        <div><h3>記録しないもの</h3><p>打った文字、画面の中身、ウィンドウのタイトル、サイトの URL、パスワード</p></div>
+      </div>
+      <p class="mac__meta">記録はあなたの Mac の中にだけ残ります。</p>
+    </section>
+  </main>
 
   <footer class="foot">
     <p>みまもりん（仮）／ fatigue-log ・ 第3回学内ハッカソン</p>

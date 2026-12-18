@@ -26,7 +26,7 @@ code { background: #f1ead8; padding: 1px 5px; border-radius: 4px; font-size: .92
 button { font: inherit; color: inherit; }
 button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.notice { position: sticky; top: 0; z-index: 10; margin: 0; padding: 8px 16px; text-align: center;
+.notice { margin: 0 0 12px; padding: 8px 16px; border-radius: 10px; text-align: center;
   background: #f6e3a6; color: #6b4a00; font-size: 14px; }
 
 /* 一番上（タイトルと1行） */
@@ -34,12 +34,17 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
 .head__icon { width: 56px; height: 56px; flex: none; padding: 6px; background: var(--card); border-radius: 16px;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--now) 35%, transparent); transition: box-shadow .4s; }
 .head__catch { margin: 0; color: var(--accent); font-weight: 800; font-size: 15px; }
-.head__jump { margin: 6px 0 0; font-size: 14px; }
-.head__jump a { color: var(--accent); font-weight: 600; }
 .head__title { margin: 0; font-size: clamp(22px, 4vw, 30px); line-height: 1.25; }
 .head__tentative { font-size: .6em; color: var(--sub); font-weight: 600; }
 .head__lead { margin: 4px 0 0; color: var(--text); font-size: 15px; }
 .head__privacy { margin: 2px 0 0; color: var(--sub); font-size: 13px; }
+
+/* ページの切り替え */
+.tabs { position: sticky; top: 0; z-index: 10; display: flex; justify-content: center; gap: 8px; padding: 10px 16px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); }
+.tabs__tab { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 20px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 700; text-decoration: none; }
+.tabs__tab[aria-current="true"] { background: var(--text); border-color: var(--text); color: #fffdf7; }
 
 /* 体験版 */
 .demo { max-width: 1000px; margin: 0 auto; padding: 0 16px; }
@@ -84,7 +89,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
 .demo__note { margin: 10px 0 0; color: var(--sub); font-size: 13px; }
 
 /* Mac のメニューバーで試す */
-.mac { max-width: 1000px; margin: 32px auto 0; padding: 24px 16px; border-top: 1px solid var(--line); }
+.mac { max-width: 1000px; margin: 0 auto; padding: 8px 16px 8px; }
+.mac__block { margin-bottom: 32px; }
+.demo__next { margin: 14px 0 0; font-weight: 600; }
+.demo__next a { color: var(--accent); }
 .mac__title { margin: 0 0 4px; font-size: 22px; }
 .mac__lead { margin: 0 0 14px; color: var(--sub); font-size: 15px; }
 .mac__download { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
@@ -99,9 +107,14 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
 .mac__steps li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: var(--sage); color: var(--text); font-weight: 800; }
 .mac__steps strong { font-size: 16px; }
-.mac__real { margin-top: 14px; font-size: 14px; }
-.mac__real summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
-.mac__real p { margin: 0; color: var(--sub); }
+.mac__notes { margin: 14px 0 0; padding-left: 1.3em; color: var(--sub); font-size: 14px; }
+.mac__notes li + li { margin-top: 4px; }
+.mac__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+.mac__cols > div { padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-size: 14px; }
+.mac__cols > div:first-child { border-top: 4px solid var(--sage); }
+.mac__cols > div:last-child { border-top: 4px solid var(--accent); }
+.mac__cols h3 { margin: 0 0 4px; font-size: 16px; }
+.mac__cols p { margin: 0; }
 
 .foot { max-width: 1000px; margin: 0 auto; padding: 16px 16px 32px; color: var(--sub); font-size: 13px; }
 
@@ -116,7 +129,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px soli
   .stage__level { font-size: 26px; }
   .popover { width: 100%; max-width: 360px; align-self: center; }
   .menubar__app { display: none; }
-  .mac__steps { grid-template-columns: 1fr; }
+  .mac__steps, .mac__cols { grid-template-columns: 1fr; }
+  .tabs__tab { padding: 8px 14px; font-size: 14px; }
 }
 @media (max-width: 380px) {
   .menubar__clock { display: none; }
