@@ -89,25 +89,16 @@ function profileHtml(type) {
 }
 
 // 疲れやすい時間（#64）：0〜24時を1本の帯にして、時間ごとの平均スコアをグラデーションでつなぐ。
-//   濃いほど疲れやすい。ピークは決めない（山が2つある人もそのまま出る）。使っていない時間は灰色
-const NO_DATA = [235, 232, 223];                    // 使っていない時間
-const SHADES = [                                    // 平均スコア → 色（メニューバーの子の5段階の区切りに合わせる）
-  [0, [238, 244, 233]], [20, [214, 230, 208]], [40, [172, 201, 172]],
-  [60, [110, 153, 124]], [80, [71, 122, 96]], [100, [36, 88, 68]],
-];
+//   0点が白、100点がすごく濃い緑（まっすぐ比例）。ピークは決めない（山が2つある人もそのまま出る）。使っていない時間は灰色
+const NO_DATA = [214, 210, 199];                    // 使っていない時間（白＝0点と見分けられる灰色）
+const WHITE = [255, 255, 255];                      // 平均スコア 0
+const DEEP = [26, 74, 55];                          // 平均スコア 100（すごく濃い緑）
 
+// 平均スコア（0〜100）→ 色。0 が白、100 がすごく濃い緑で、そのあいだはまっすぐ比例
 function shade(score) {
   if (score == null) return `rgb(${NO_DATA.join(",")})`;
-  const v = Math.max(0, Math.min(100, score));
-  for (let i = 1; i < SHADES.length; i += 1) {
-    const [x1, c1] = SHADES[i];
-    const [x0, c0] = SHADES[i - 1];
-    if (v <= x1) {
-      const t = (v - x0) / (x1 - x0);
-      return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(",")})`;
-    }
-  }
-  return `rgb(${SHADES[SHADES.length - 1][1].join(",")})`;
+  const t = Math.max(0, Math.min(100, score)) / 100;
+  return `rgb(${WHITE.map((c, k) => Math.round(c + (DEEP[k] - c) * t)).join(",")})`;
 }
 
 export function timesGradient(hours) {
