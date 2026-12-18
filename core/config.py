@@ -112,6 +112,15 @@ SELF_REPORT_JITTER_MIN = float(os.getenv("SELF_REPORT_JITTER_MIN", "10"))       
 SELF_REPORT_IDLE_S = 180      # 直近この秒数に操作がなければ「使っていない」とみなし、出さずに待つ
 SELF_REPORT_TIMEOUT_S = 120   # 反応がなければこの秒数で自動で閉じ、ignored として残す
 
+# スマホ（Slack）からも自己申告に答えられるようにする（docs/slack.md）。3つとも入っているときだけ使う
+#   PC のウィンドウと同時に、自分あての DM に 0〜100 のボタンを送る。先に答えたほうを残し、もう片方は閉じる
+SLACK_BOT_TOKEN: str = os.getenv("SLACK_BOT_TOKEN", "").strip()   # xoxb- で始まる（OAuth & Permissions）
+SLACK_APP_TOKEN: str = os.getenv("SLACK_APP_TOKEN", "").strip()   # xapp- で始まる（Basic Information → App-Level Tokens）
+SLACK_USER_ID: str = os.getenv("SLACK_USER_ID", "").strip()       # 自分のメンバーID（U から始まる）
+SLACK_ENABLED: bool = bool(SLACK_BOT_TOKEN and SLACK_APP_TOKEN and SLACK_USER_ID)
+# Slack の答えを待つ時間（分）。PC のウィンドウは2分で閉じるが、スマホはこの時間まで受け付ける
+SLACK_TIMEOUT_MIN = float(os.getenv("SLACK_TIMEOUT_MIN") or "10")
+
 # 提案（Issue #11）。チームで調整してよい
 # 疲れの段階は5つ（12/14 チームで決定）。元気な順に並べる。段階の名前と区切りは #10 の SCORE_LEVELS
 # 段階の数を変えるときは、SUGGEST_BY_LEVEL に段階を、SUGGEST_TEXT に種類を足すだけでよい
