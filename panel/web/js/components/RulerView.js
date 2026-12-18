@@ -88,17 +88,47 @@ function profileHtml(type) {
     </section>`;
 }
 
+// 疲れやすい時間（#64）：0〜24時を1本の帯にして、時間ごとの平均スコアをグラデーションでつなぐ。
+//   濃いほど疲れやすい。ピークは決めない（山が2つある人もそのまま出る）。使っていない時間は灰色
+const NO_DATA = [235, 232, 223];                    // 使っていない時間
+const SHADES = [                                    // 平均スコア → 色（メニューバーの子の5段階の区切りに合わせる）
+  [0, [238, 244, 233]], [20, [214, 230, 208]], [40, [172, 201, 172]],
+  [60, [110, 153, 124]], [80, [71, 122, 96]], [100, [36, 88, 68]],
+];
+
+function shade(score) {
+  if (score == null) return `rgb(${NO_DATA.join(",")})`;
+  const v = Math.max(0, Math.min(100, score));
+  for (let i = 1; i < SHADES.length; i += 1) {
+    const [x1, c1] = SHADES[i];
+    const [x0, c0] = SHADES[i - 1];
+    if (v <= x1) {
+      const t = (v - x0) / (x1 - x0);
+      return `rgb(${c0.map((c, k) => Math.round(c + (c1[k] - c) * t)).join(",")})`;
+    }
+  }
+  return `rgb(${SHADES[SHADES.length - 1][1].join(",")})`;
+}
+
+export function timesGradient(hours) {
+  const stops = hours.map((h, i) => `${shade(h.mean)} ${(((i + 0.5) / hours.length) * 100).toFixed(2)}%`);
+  return `linear-gradient(90deg, ${stops.join(", ")})`;
+}
+
 function timesHtml(peakHours) {
   const ready = peakHours.status === "ready";
   const hours = peakHours.hours;
-  const middle = ready ? `${peakHours.peakHour}時ごろがピーク` : "データをためています";
+  const strip = ready
+    ? `<div class="detail-times__strip" role="img" aria-label="時間帯ごとの疲れやすさ。濃いほど疲れやすい" style="background: ${timesGradient(hours)}"></div>`
+    : `<div class="detail-times__strip" style="background: rgb(${NO_DATA.join(",")})"></div>`;
+  const labels = ready
+    ? `<span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>24時</span>`
+    : `<span>0時</span><span>データをためています</span><span>24時</span>`;
   return `
     <section class="detail-times">
       <h3>疲れやすい時間</h3>
-      <div class="detail-times__bars" aria-label="${esc(ready ? `${peakHours.peakHour}時ごろが疲れやすい` : "疲れやすい時間はデータをためています")}">
-        ${hours.map((h) => `<span data-peak="${ready ? h.level : 0}"></span>`).join("")}
-      </div>
-      <div class="detail-times__labels"><span>${hourLabel(hours[0].hour)}</span><span>${esc(middle)}</span><span>${hourLabel(hours[hours.length - 1].hour)}</span></div>
+      ${strip}
+      <div class="detail-times__labels">${labels}</div>
     </section>`;
 }
 
