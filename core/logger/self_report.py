@@ -6,6 +6,8 @@
   ウィンドウが出せないとき（API が動いていない、pywebview がない、など）は、Mac の選択ウィンドウ（10きざみ）で聞き直す
 - 一時停止中・スリープ中・直近3分に操作がないときは出さずに待ち、操作が戻ってから出す
 - 答えた → answered。閉じた・2分放っておいた → ignored
+- .env に Slack の設定があれば、同じときに Slack の DM にもボタンを送る（スマホから答えられる。core/notify/slack.py）
+  先に答えたほうを残し、もう片方は閉じる。Slack は PC のウィンドウが閉じたあとも SLACK_TIMEOUT_MIN 分まで受け付ける
 
 試すとき:
     python -m core.main ask                       今すぐ1回聞く（記録や API が動いている状態で）
@@ -48,8 +50,8 @@ class WindowUnavailable(Exception):
     """バーのウィンドウを出せなかった（呼んだ側は選択ウィンドウで聞き直す）。"""
 
 
-def ask_with_bar(timeout_s: int | None = None) -> int | None:
-    """小さいウィンドウでバーを出して聞く。答えた 0〜100 を返す。閉じた・時間切れは None。"""
+def ask_with_bar(timeout_s: int | None = None, cancel: threading.Event | None = None) -> int | None:
+    """小さいウィンドウでバーを出して聞く。答えた 0〜100 を返す。閉じた・時間切れ・cancel が立った は None。"""
     import json
     import sys
     import urllib.request
@@ -68,7 +70,6 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
     )
     # ウィンドウが閉じるのを待たず、答えが届いた時点で受け取る（閉じるのに手間取っても答えが消えない）
     import queue
-    import threading
 
     lines: queue.Queue = queue.Queue()
 
@@ -84,10 +85,12 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
             left = deadline - time.monotonic()
             if left <= 0:
                 return None                  # 時間切れ
+            if cancel is not None and cancel.is_set():
+                return None                  # スマホで先に答えた
             try:
-                line = lines.get(timeout=left)
+                line = lines.get(timeout=min(left, 0.5))
             except queue.Empty:
-                return None                  # 時間切れ
+                continue
             if line is None:                 # 答えずにウィンドウが終わった
                 if proc.wait() == 2:
                     raise WindowUnavailable((proc.stderr.read() or "").strip() or "ウィンドウを出せませんでした")
@@ -102,7 +105,7 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
         # ウィンドウがまだ残っていれば片付ける
         if proc.poll() is None:
             try:
-                proc.wait(timeout=2)
+                proc.wait(timeout=0 if cancel is not None and cancel.is_set() else 2)
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 try:
@@ -114,27 +117,78 @@ def ask_with_bar(timeout_s: int | None = None) -> int | None:
             proc.stderr.close()
 
 
-def ask(timeout_s: int | None = None) -> int | None:
-    """バーのウィンドウで聞く。出せなければ Mac の選択ウィンドウで聞き直す。"""
+def ask(timeout_s: int | None = None, cancel: threading.Event | None = None) -> int | None:
+    """バーのウィンドウで聞く。出せなければ Mac の選択ウィンドウで聞き直す。cancel が立ったら閉じて None。"""
     try:
-        return ask_with_bar(timeout_s)
+        return ask_with_bar(timeout_s, cancel=cancel)
     except WindowUnavailable as e:
         log.warning("バーのウィンドウを出せなかったので、選択ウィンドウで聞きます（%s）", e)
-        return ask_with_dialog(timeout_s)
+        return ask_with_dialog(timeout_s, cancel=cancel)
 
 
-def ask_with_dialog(timeout_s: int | None = None) -> int | None:
+def ask_anywhere(slack=None, timeout_s: int | None = None,
+                 pc_ask: Callable[..., int | None] | None = None) -> int | None:
+    """PC のウィンドウと Slack（スマホ）の両方で聞き、先に答えたほうを返す。
+
+    slack：core.notify.slack.SlackAsker。None なら PC だけで聞く（今までどおり）
+    Slack の「今は答えない」を押したとき・どちらも答えなかったときは None
+    """
+    pc_ask = pc_ask or ask
+    if slack is None:
+        return pc_ask(timeout_s)
+    try:
+        prompt = slack.post_prompt()
+    except Exception as e:
+        if getattr(e, "quiet", False):          # Slack につないでいない、など
+            log.debug("Slack には送りません: %s", e)
+        else:
+            log.warning("Slack に送れなかったので、PC だけで聞きます（%s）", e)
+        return pc_ask(timeout_s)
+
+    cancel = threading.Event()
+
+    def on_pc():
+        try:
+            value = pc_ask(timeout_s, cancel=cancel)
+        except Exception:
+            log.exception("PC のウィンドウでエラー（Slack の答えは待ち続けます）")
+            return
+        if value is not None:
+            prompt.answer(value, "pc")
+
+    pc_thread = threading.Thread(target=on_pc, name="self-report-pc", daemon=True)
+    pc_thread.start()
+    # PC のウィンドウは2分で閉じるが、スマホは SLACK_TIMEOUT_MIN 分まで待つ
+    wait_s = max(timeout_s or config.SELF_REPORT_TIMEOUT_S, config.SLACK_TIMEOUT_MIN * 60)
+    prompt.wait(wait_s)
+    cancel.set()                      # スマホで答えたら、PC のウィンドウを閉じる
+    pc_thread.join(timeout=5)
+    slack.finish(prompt)
+    if prompt.source in ("slack", "pc"):
+        log.info("自己申告：%s で答えました", "スマホ（Slack）" if prompt.source == "slack" else "PC")
+        return prompt.fatigue
+    return None
+
+
+def ask_with_dialog(timeout_s: int | None = None, cancel: threading.Event | None = None) -> int | None:
     """Mac の選択ウィンドウで聞く（バーを出せないときの予備）。選んだ 0〜100 を返す。キャンセル・時間切れは None。"""
     timeout_s = timeout_s or config.SELF_REPORT_TIMEOUT_S
-    try:
-        out = subprocess.run(
-            ["osascript", "-e", _script()],
-            capture_output=True, text=True, timeout=timeout_s,
-        )
-    except subprocess.TimeoutExpired:
-        return None          # 時間切れ（subprocess.run が osascript を止める）
-    answer = out.stdout.strip()
-    if out.returncode != 0 or not answer or answer == "cancel":
+    proc = subprocess.Popen(
+        ["osascript", "-e", _script()],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            stdout, _ = proc.communicate(timeout=0.5)
+            break
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline or (cancel is not None and cancel.is_set()):
+                proc.kill()          # 時間切れ・スマホで先に答えた
+                proc.communicate()
+                return None
+    answer = (stdout or "").strip()
+    if proc.returncode != 0 or not answer or answer == "cancel":
         return None
     try:
         fatigue = int(answer.split()[0])

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>今の疲れ</title>
+  <!--
+    スマホで自己申告にバーで答えるページ（docs/slack.md）。PC の自己申告の画面（panel/web/self-report.html）と同じ見た目。
+    Slack の DM のボタンから開く。リンクの # のあとに、Supabase（supabase/functions/slack-prompt）が入れた値がつく
+    （# のあとはこのページのサーバーには送られない）
+      u = Supabase の URL、a = Supabase の公開キー（anon）
+      「バーで答える」：k = この回の鍵（毎回ちがう）、e = 締め切り（ミリ秒）
+        答えると submit_mobile_answer に置き、PC がそれを受け取って記録する。置いたら Slack のアプリに戻る
+      「つなぐ」：c = つなぐ鍵。confirm_slack_link で、この Slack と Mac をつなぐ
+    このフォルダ（mobile/）を、そのまま Netlify などに置く。ファイルはこれ1つだけ
+  -->
+  <style>
+    :root {
+      --bg: #fff8e9; --text: #214c3f; --sub: #52695c; --accent: #245844;
+      --calm: #92b59b; --tired: #dbaf47; --exhausted: #cc8594;
+      --rounded: ui-rounded, "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; font-size: 15px; }
+    [hidden] { display: none !important; }
+    body { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; }
+    main { width: 100%; max-width: 520px; margin: auto;
+      padding: 24px max(22px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); }
+    h1 { font-family: var(--rounded); font-size: 22px; margin: 0; line-height: 1.4; }
+    .sub { margin: 6px 0 0; font-size: 13px; color: var(--sub); line-height: 1.5; }
+    input[type=range] {
+      appearance: none; -webkit-appearance: none; width: 100%; height: 52px;
+      display: block; margin: 28px 0 0; background: transparent; cursor: pointer; touch-action: none;
+      --track: linear-gradient(90deg, var(--calm), var(--tired) 50%, var(--exhausted));
+      --shadow: 0 3px 9px #42352536, 0 0 1px #43342330;
+    }
+    input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 12px; background: var(--track); }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 34px; height: 34px; margin-top: -11px;
+      border-radius: 50%; background: white; box-shadow: var(--shadow);
+    }
+    input[type=range]::-moz-range-track { height: 12px; border-radius: 12px; background: var(--track); }
+    input[type=range]::-moz-range-thumb { width: 34px; height: 34px; border: none; border-radius: 50%; background: white; box-shadow: var(--shadow); }
+    .scale { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; }
+    #hint { text-align: center; margin: 22px 0 16px; font-size: 14px; color: var(--sub); min-height: 1.5em; line-height: 1.5; }
+    button, .back {
+      display: block; margin: auto; padding: 0 28px; height: 48px; border: 0; border-radius: 24px;
+      color: white; background: var(--accent); font: inherit; font-size: 16px; font-weight: 700;
+      box-shadow: 0 4px 10px #214c3f2b; cursor: pointer;
+    }
+    button:disabled { background: #e7e2d6; color: #847f73; box-shadow: none; cursor: default; }
+    .skip { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--sub);
+      font: inherit; font-size: 14px; text-decoration: underline; padding: 8px; cursor: pointer; box-shadow: none; height: auto; }
+    .back { display: flex; align-items: center; justify-content: center; width: fit-content; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="answer">
+      <h1>今の疲れ度合い</h1>
+      <p class="sub">0 = まったく疲れていない<br>100 = これ以上ないほど疲れている</p>
+      <input type="range" min="0" max="100" step="1" value="0"
+             aria-label="今の疲れ度合い（0〜100）" aria-valuetext="未回答" aria-describedby="hint">
+      <div class="scale"><span>0</span><span>100</span></div>
+    </section>
+    <section id="link" hidden>
+      <h1>疲れログを Slack につなぐ</h1>
+      <p class="sub">つなぐと、自己申告がこの Slack の DM にも届きます</p>
+    </section>
+    <p id="hint" role="status">つまみを動かして、今の状態を選んでください</p>
+    <button type="button" id="send" disabled>記録する</button>
+    <button type="button" id="skip" class="skip">今は答えない</button>
+    <a class="back" id="back" href="slack://open" hidden>Slack に戻る</a>
+  </main>
+  <script>
+    const SLACK = "slack://open";
+    const p = new URLSearchParams(location.hash.slice(1));
+    const url = (p.get("u") || "").replace(/\/+$/, ""), anon = p.get("a");
+    const key = p.get("k"), linkToken = p.get("c");
+    const expires = Number(p.get("e")) || 0;
+
+    const range = document.querySelector("input");
+    const send = document.getElementById("send");
+    const skip = document.getElementById("skip");
+    const hint = document.getElementById("hint");
+    const back = document.getElementById("back");
+
+    function finish(message) {
+      hint.textContent = message;
+      range.disabled = true;
+      send.hidden = skip.hidden = true;
+      back.hidden = false;
+    }
+
+    async function rpc(name, args) {
+      const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
+        body: JSON.stringify(args),
+      });
+      if (!res.ok) throw new Error(res.status);
+      return res.json();
+    }
+
+    const valid = /^https:\/\//.test(url) && anon && (key || linkToken);
+    if (!valid) {
+      finish("リンクが正しくありません。Slack のメッセージからもう一度開いてください");
+    } else if (linkToken) {
+      // 「つなぐ」
+      document.getElementById("answer").hidden = true;
+      document.getElementById("link").hidden = false;
+      hint.textContent = "";
+      send.textContent = "つなぐ";
+      send.disabled = false;
+      skip.hidden = true;
+    } else if (expires && Date.now() > expires) {
+      finish("この申告はもう締め切りました");
+    }
+
+    // 初期位置をタップしただけでは押せない（PC と同じ）。動かしてから0に戻すことはできる
+    range.addEventListener("input", () => {
+      hint.textContent = "";                         // PC と同じく、数字は出さない（目盛りなしのバー）
+      range.setAttribute("aria-valuetext", "選択済み");
+      send.disabled = false;
+    });
+
+    // iPhone の Safari は、バーをタップしてもつまみが動かない（つまみをつかんで動かすしかない）。
+    // タップした場所・なぞった場所につまみを動かす
+    const THUMB = 34;
+    function moveTo(x) {
+      const r = range.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (x - r.left - THUMB / 2) / (r.width - THUMB)));
+      range.value = Math.round(ratio * 100);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    range.addEventListener("pointerdown", (e) => {
+      if (range.disabled) return;
+      e.preventDefault();
+      range.setPointerCapture(e.pointerId);
+      moveTo(e.clientX);
+    });
+    range.addEventListener("pointermove", (e) => {
+      if (!range.disabled && range.hasPointerCapture(e.pointerId)) moveTo(e.clientX);
+    });
+
+    async function answer(fatigue) {
+      if (expires && Date.now() > expires) {
+        finish("この申告はもう締め切りました（記録していません）");
+        return;
+      }
+      send.disabled = range.disabled = skip.disabled = true;
+      hint.textContent = "記録しています…";
+      try {
+        const placed = await rpc("submit_mobile_answer", { p_key: key, p_fatigue: fatigue });
+        if (!placed) {
+          finish("この申告は、もう答えてあるか締め切られています");
+          return;
+        }
+        finish(fatigue === null ? "今回は答えないことにしました。Slack に戻ります" : "記録しました。Slack に戻ります");
+        setTimeout(() => { location.href = SLACK; }, 900);   // タブは閉じられないので、Slack のアプリに戻す
+      } catch {
+        hint.textContent = "保存できませんでした。電波を確かめて、もう一度押してください";
+        send.disabled = range.disabled = skip.disabled = false;
+      }
+    }
+
+    async function link() {
+      send.disabled = true;
+      hint.textContent = "つないでいます…";
+      try {
+        const ok = await rpc("confirm_slack_link", { p_token: linkToken });
+        finish(ok ? "つなぎました。次の自己申告から、Slack にも届きます"
+                  : "このリンクはもう使えません。Mac でもう一度「つなぐ」をやり直してください");
+        if (ok) setTimeout(() => { location.href = SLACK; }, 1500);
+      } catch {
+        hint.textContent = "つなげませんでした。電波を確かめて、もう一度押してください";
+        send.disabled = false;
+      }
+    }
+
+    send.addEventListener("click", () => linkToken ? link() : answer(range.valueAsNumber));
+    skip.addEventListener("click", () => answer(null));
+  </script>
+</body>
+</html>

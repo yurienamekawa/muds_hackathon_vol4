@@ -129,15 +129,15 @@ class AskFallbackTest(unittest.TestCase):
     def test_fallback(self):
         from core.logger import self_report as sr
 
-        def no_window(timeout_s=None):
+        def no_window(timeout_s=None, **kw):
             raise sr.WindowUnavailable("テスト")
 
         with mock.patch.object(sr, "ask_with_bar", no_window), \
-             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None: 40):
+             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None, **kw: 40):
             with self.assertLogs("core.logger.self_report", "WARNING"):
                 self.assertEqual(sr.ask(), 40)
-        with mock.patch.object(sr, "ask_with_bar", lambda timeout_s=None: 70), \
-             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None: self.fail("呼ばれない")):
+        with mock.patch.object(sr, "ask_with_bar", lambda timeout_s=None, **kw: 70), \
+             mock.patch.object(sr, "ask_with_dialog", lambda timeout_s=None, **kw: self.fail("呼ばれない")):
             self.assertEqual(sr.ask(), 70)
 
 
